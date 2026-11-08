@@ -3,6 +3,7 @@ import TopHeader from './components/TopHeader';
 import LeftSidebar from './components/LeftSidebar';
 import ViewportCanvas from './scene/ViewportCanvas';
 import RightPanel from './components/RightPanel';
+import ScenarioDiffModal from './components/ScenarioDiffModal';
 
 export default function App() {
   return (
@@ -35,6 +36,9 @@ export default function App() {
         {/* Right Telemetry / Inspector Panel */}
         <RightPanel />
       </div>
+
+      {/* Scenario Diff Modal */}
+      <ScenarioDiffModal />
     </div>
   );
 }
