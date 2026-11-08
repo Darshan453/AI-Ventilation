@@ -1,16 +1,17 @@
 import React, { useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { 
-  Maximize2, 
-  Layers, 
-  Home, 
-  Box, 
-  Wind, 
-  Activity, 
-  Users, 
-  Compass, 
-  Grid as GridIcon
+import {
+  Maximize2,
+  Layers,
+  Home,
+  Box,
+  Wind,
+  Activity,
+  Users,
+  Compass,
+  Grid as GridIcon,
+  Move3d
 } from 'lucide-react';
 
 import { useAppStore } from '../store/useAppStore';
@@ -22,7 +23,7 @@ export default function ViewportCanvas() {
   const factoryData = useAppStore((state) => state.factoryData);
   const setSelectedObject = useAppStore((state) => state.setSelectedObject);
 
-  // Viewport Toggles from Store
+  // Viewport Toggles & Gizmo State from Store
   const showCeiling = useAppStore((state) => state.showCeiling);
   const setShowCeiling = useAppStore((state) => state.setShowCeiling);
 
@@ -35,6 +36,9 @@ export default function ViewportCanvas() {
   const showFans = useAppStore((state) => state.showFans);
   const setShowFans = useAppStore((state) => state.setShowFans);
 
+  const showAirflowCones = useAppStore((state) => state.showAirflowCones);
+  const setShowAirflowCones = useAppStore((state) => state.setShowAirflowCones);
+
   const showSensors = useAppStore((state) => state.showSensors);
   const setShowSensors = useAppStore((state) => state.setShowSensors);
 
@@ -46,6 +50,10 @@ export default function ViewportCanvas() {
 
   const showGrid = useAppStore((state) => state.showGrid);
   const setShowGrid = useAppStore((state) => state.setShowGrid);
+
+  const gizmoMode = useAppStore((state) => state.gizmoMode);
+  const setGizmoMode = useAppStore((state) => state.setGizmoMode);
+  const isGizmoDragging = useAppStore((state) => state.isGizmoDragging);
 
   const fitFactoryToViewport = useAppStore((state) => state.fitFactoryToViewport);
 
@@ -66,6 +74,13 @@ export default function ViewportCanvas() {
     const modes = ['cutaway', 'full', 'wireframe', 'hidden'];
     const nextIdx = (modes.indexOf(wallDisplayMode) + 1) % modes.length;
     setWallDisplayMode(modes[nextIdx]);
+  };
+
+  // Cycle gizmo modes
+  const handleCycleGizmoMode = () => {
+    const modes = ['off', 'translate', 'rotate'];
+    const nextIdx = (modes.indexOf(gizmoMode) + 1) % modes.length;
+    setGizmoMode(modes[nextIdx]);
   };
 
   return (
@@ -91,14 +106,10 @@ export default function ViewportCanvas() {
       >
         <color attach="background" args={['#090e17']} />
 
-        {/* ================= HIGH-VISIBILITY INDUSTRIAL LIGHTING ================= */}
-        {/* 1. Hemispheric Daylight Fill for overall ambient brightness */}
+        {/* High-visibility Industrial Studio Lighting */}
         <hemisphereLight skyColor="#e2e8f0" groundColor="#1e293b" intensity={1.15} />
-
-        {/* 2. Soft Ambient Lighting */}
         <ambientLight intensity={1.0} />
 
-        {/* 3. Primary Key Directional Sunlight with Shadows */}
         <directionalLight
           position={[L * 1.3, H * 3.2, W * 1.3]}
           intensity={1.75}
@@ -112,21 +123,17 @@ export default function ViewportCanvas() {
           shadow-camera-top={25}
           shadow-camera-bottom={-25}
         />
-
-        {/* 4. Secondary Fill Directional Light (illuminates front cutaway view) */}
         <directionalLight position={[-L * 0.4, H * 2.0, W * 1.6]} intensity={0.9} />
 
-        {/* 5. Overhead High-Bay Industrial Factory Downlights */}
-        {/* Bay Light 1: Over CNC Machine & Operator Station */}
+        {/* Overhead High-Bay Industrial Factory Downlights */}
         <pointLight position={[7, 5.8, 8]} intensity={1.5} distance={18} decay={1.5} color="#f8fafc" />
-        {/* Bay Light 2: Over Tempering Furnace Hotspot */}
         <pointLight position={[17, 5.8, 4.5]} intensity={1.6} distance={18} decay={1.5} color="#ffedd5" />
-        {/* ====================================================================== */}
 
-        {/* Orbit Controls */}
+        {/* Orbit Controls (Automatically disabled during TransformControls dragging) */}
         <OrbitControls
           ref={controlsRef}
           makeDefault
+          enabled={!isGizmoDragging}
           target={[L / 2, H * 0.35, W / 2]}
           maxPolarAngle={Math.PI / 2.05}
           minDistance={3}
@@ -204,6 +211,26 @@ export default function ViewportCanvas() {
         >
           <Wind size={14} />
           <span style={{ fontSize: '0.7rem' }}>Fans</span>
+        </button>
+
+        {/* Airflow Cones Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setShowAirflowCones(!showAirflowCones); }}
+          title="Toggle Analytical Airflow Jet Cones"
+          style={toolbarBtnStyle(showAirflowCones)}
+        >
+          <Wind size={14} color={showAirflowCones ? '#38bdf8' : '#64748b'} />
+          <span style={{ fontSize: '0.7rem' }}>Airflow Cones</span>
+        </button>
+
+        {/* Gizmo Mode Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); handleCycleGizmoMode(); }}
+          title="Cycle Transform Gizmo Mode (Off / Translate / Rotate)"
+          style={toolbarBtnStyle(gizmoMode !== 'off')}
+        >
+          <Move3d size={14} color={gizmoMode !== 'off' ? '#f59e0b' : '#64748b'} />
+          <span style={{ fontSize: '0.7rem', textTransform: 'capitalize' }}>Gizmo: {gizmoMode}</span>
         </button>
 
         {/* Sensors Toggle */}
