@@ -1,12 +1,13 @@
 import React, { useMemo } from 'react';
+import { Line, Edges } from '@react-three/drei';
 import { useAppStore } from '../store/useAppStore';
 import { generateWallSegments, generateStructuralColumns, generateRoofTrusses } from '../utils/factoryGeometry';
 
 /**
  * FactoryStructure renders the physical building shell:
- * - Floor with exact dimensions (L x W)
+ * - Bright, clean industrial epoxy concrete floor with metric perimeter
  * - Segmented walls with true geometric gaps for openings
- * - Structural perimeter columns
+ * - Structural perimeter columns with clean bevels (zero diagonal clutter)
  * - Roof trusses at clear ceiling height (Y = H)
  * - Optional ceiling slab
  */
@@ -24,10 +25,7 @@ export default function FactoryStructure() {
   const wallSegments = useMemo(() => {
     if (wallDisplayMode === 'hidden') return [];
 
-    // In cutaway mode: North and West walls (back) are full height with openings.
-    // South and East walls (front) are cut down to knee height (1m) so the interior is clearly visible.
     const isCutaway = wallDisplayMode === 'cutaway';
-
     const northSegs = generateWallSegments('north', dimensions, openings, false);
     const southSegs = generateWallSegments('south', dimensions, openings, isCutaway);
     const westSegs = generateWallSegments('west', dimensions, openings, false);
@@ -42,9 +40,18 @@ export default function FactoryStructure() {
 
   const isWireframe = wallDisplayMode === 'wireframe';
 
+  // Clean rectangular floor boundary points (strictly NO diagonal triangulation lines)
+  const floorBoundaryPoints = useMemo(() => [
+    [0, 0.01, 0],
+    [L, 0.01, 0],
+    [L, 0.01, W],
+    [0, 0.01, W],
+    [0, 0.01, 0],
+  ], [L, W]);
+
   return (
     <group name="factory_structural_shell">
-      {/* 1. Industrial Epoxy/Concrete Floor */}
+      {/* 1. Industrial Polished Epoxy Floor (Increased brightness for superior interior visibility) */}
       <mesh
         position={[L / 2, -0.01, W / 2]}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -52,18 +59,18 @@ export default function FactoryStructure() {
       >
         <planeGeometry args={[L, W]} />
         <meshStandardMaterial
-          color="#111827"
-          roughness={0.7}
-          metalness={0.2}
-          wireframe={isWireframe}
+          color={isWireframe ? '#0f172a' : '#222d3d'}
+          roughness={0.5}
+          metalness={0.15}
         />
       </mesh>
 
-      {/* Floor Perimeter Boundary Line */}
-      <mesh position={[L / 2, 0.005, W / 2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[L + 0.05, W + 0.05]} />
-        <meshBasicMaterial color="#0284c7" wireframe={true} />
-      </mesh>
+      {/* Clean floor perimeter boundary outline (Zero diagonals) */}
+      <Line
+        points={floorBoundaryPoints}
+        color="#38bdf8"
+        lineWidth={2.5}
+      />
 
       {/* 2. Wall Segments (with actual opening gaps) */}
       {wallSegments.map((seg) => (
@@ -75,15 +82,16 @@ export default function FactoryStructure() {
         >
           <boxGeometry args={seg.size} />
           <meshStandardMaterial
-            color="#1e293b"
-            roughness={0.8}
-            metalness={0.1}
-            wireframe={isWireframe}
+            color="#2a374a"
+            roughness={0.7}
+            metalness={0.2}
           />
+          {/* Crisp structural edge borders without internal diagonals */}
+          <Edges color="#475569" threshold={15} />
         </mesh>
       ))}
 
-      {/* 3. Structural Columns */}
+      {/* 3. Structural Columns with clean outer edges */}
       {columns.map((col) => (
         <mesh
           key={col.id}
@@ -93,11 +101,11 @@ export default function FactoryStructure() {
         >
           <boxGeometry args={col.size} />
           <meshStandardMaterial
-            color="#334155"
-            roughness={0.5}
+            color="#3b485d"
+            roughness={0.4}
             metalness={0.5}
-            wireframe={isWireframe}
           />
+          <Edges color="#64748b" threshold={15} />
         </mesh>
       ))}
 
@@ -113,8 +121,8 @@ export default function FactoryStructure() {
             color="#475569"
             roughness={0.4}
             metalness={0.6}
-            wireframe={isWireframe}
           />
+          <Edges color="#64748b" threshold={15} />
         </mesh>
       ))}
 
@@ -127,15 +135,13 @@ export default function FactoryStructure() {
         >
           <planeGeometry args={[L, W]} />
           <meshStandardMaterial
-            color="#0f172a"
+            color="#1e293b"
             roughness={0.9}
             metalness={0.1}
-            side={2} // THREE.DoubleSide
-            wireframe={isWireframe}
+            side={2}
           />
         </mesh>
       )}
     </group>
   );
 }
-

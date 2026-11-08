@@ -14,7 +14,8 @@ import {
   Cpu,
   Activity,
   Box,
-  Users
+  Users,
+  DoorOpen
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 
@@ -33,8 +34,84 @@ export default function RightPanel() {
   // Derive total thermal loads and airflows dynamically from JSON
   const totalHeatKw = equipment.reduce((acc, eq) => acc + (eq.sensible_heat_emission_kw || 0), 0);
   const totalFanCfm = fans.reduce((acc, f) => acc + (f.rated_airflow_cfm || 0), 0);
-  const totalFanM3s = fans.reduce((acc, f) => acc + (f.rated_airflow_m3s || 0), 0);
   const floorAreaM2 = dimensions.length_m * dimensions.width_m;
+
+  // Helper to select an entity from the quick list
+  const handleSelectEquipment = (eq) => {
+    setSelectedObject({
+      ...eq,
+      objectCategory: 'Industrial Machinery',
+      coordinates: `(${eq.x_m}m, ${eq.y_m}m, ${eq.z_m}m)`,
+      specs: {
+        'Category': eq.category.toUpperCase().replace('_', ' '),
+        'Footprint (L × W × H)': `${eq.length_m}m × ${eq.width_m}m × ${eq.height_m}m`,
+        'Sensible Heat Emission': `${eq.sensible_heat_emission_kw} kW`,
+        'Surface Temperature': `${eq.surface_temperature_c} °C`,
+        'Thermal Impact': eq.sensible_heat_emission_kw > 20 ? 'HIGH HEAT SOURCE (Primary Hotspot)' : 'Moderate'
+      }
+    });
+  };
+
+  const handleSelectFan = (fan) => {
+    setSelectedObject({
+      ...fan,
+      objectCategory: 'Ventilation Fan Equipment',
+      coordinates: `(${fan.x_m}m, ${fan.y_m}m, ${fan.z_m}m)`,
+      specs: {
+        'Fan Type': fan.type.toUpperCase().replace('_', ' '),
+        'Rated Airflow': `${fan.rated_airflow_cfm?.toLocaleString()} CFM`,
+        'Rated Power': `${fan.rated_power_kw} kW`,
+        'Operating Speed': `${fan.current_speed_rpm || 0} RPM`,
+        'Orientation': `Yaw: ${fan.rotation_deg_y}°, Pitch: ${fan.tilt_deg_x}°`,
+        'Operating Status': fan.status.toUpperCase()
+      }
+    });
+  };
+
+  const handleSelectSensor = (sensor) => {
+    setSelectedObject({
+      ...sensor,
+      objectCategory: 'IoT Environmental Sensor Pod',
+      coordinates: `(${sensor.x_m}m, ${sensor.y_m}m, ${sensor.z_m}m)`,
+      specs: {
+        'Hardware Node ID': sensor.hardware_node_id || 'ESP32_DEV',
+        'Sensor Type': sensor.sensor_type?.replace('_', ' ').toUpperCase(),
+        'Height Zone': sensor.height_zone?.replace('_', ' ').toUpperCase(),
+        'Max Temp Threshold': `${sensor.target_thresholds?.max_temp_c ?? 30} °C`,
+        'Max Humidity Threshold': `${sensor.target_thresholds?.max_humidity_pct ?? 65} %`,
+        'Min Velocity Threshold': `${sensor.target_thresholds?.min_velocity_ms ?? 0.3} m/s`,
+        'Telemetry Status': sensor.status?.toUpperCase()
+      }
+    });
+  };
+
+  const handleSelectOpening = (op) => {
+    setSelectedObject({
+      ...op,
+      objectCategory: 'Opening / Ventilation Aperture',
+      coordinates: `(${op.x_m}m, ${op.y_m}m, ${op.z_m}m)`,
+      specs: {
+        'Wall Location': op.wall.toUpperCase(),
+        'Aperture Dimensions': `${op.width_m}m (W) × ${op.height_m}m (H)`,
+        'Effective Area': `${op.effective_area_m2 ?? (op.width_m * op.height_m * 0.7).toFixed(2)} m²`,
+        'Discharge Coeff (Cd)': op.discharge_coefficient ?? 0.60
+      }
+    });
+  };
+
+  const handleSelectWorkstation = (ws) => {
+    setSelectedObject({
+      ...ws,
+      objectCategory: 'Operator Workstation',
+      coordinates: `(${ws.x_m}m, ${ws.y_m || 0}m, ${ws.z_m}m)`,
+      specs: {
+        'Workstation Name': ws.name,
+        'Shift Occupancy': ws.shift_occupancy.toUpperCase(),
+        'Target Air Comfort': 'Air Velocity ≥ 0.3 m/s, Temp ≤ 30°C',
+        'Exposure Priority': ws.shift_occupancy === 'continuous' ? 'HIGH (Continuous Shift)' : 'Medium (Intermittent)'
+      }
+    });
+  };
 
   return (
     <aside style={{
@@ -67,7 +144,7 @@ export default function RightPanel() {
           border: '1px solid #0284c7',
           borderRadius: '8px',
           padding: '0.85rem',
-          boxShadow: '0 4px 12px rgba(2, 132, 199, 0.15)'
+          boxShadow: '0 4px 12px rgba(2, 132, 199, 0.2)'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.4rem' }}>
             <span style={{
@@ -89,8 +166,8 @@ export default function RightPanel() {
                 border: 'none',
                 color: '#94a3b8',
                 cursor: 'pointer',
-                fontSize: '0.7rem',
-                padding: 0
+                fontSize: '0.75rem',
+                padding: '0 0.2rem'
               }}
               title="Deselect"
             >
@@ -105,21 +182,24 @@ export default function RightPanel() {
             ID: {selectedObject.id}
           </div>
 
-          {/* Location & Coordinates */}
+          {/* Anchor Coordinates */}
           <div style={{
             backgroundColor: '#0f172a',
             borderRadius: '6px',
-            padding: '0.5rem',
+            padding: '0.45rem 0.6rem',
             marginBottom: '0.6rem',
-            border: '1px solid #1e293b'
+            border: '1px solid #1e293b',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
           }}>
-            <div style={{ fontSize: '0.62rem', color: '#94a3b8', textTransform: 'uppercase' }}>Anchor Position</div>
-            <div style={{ fontSize: '0.72rem', color: '#38bdf8', fontFamily: 'monospace', fontWeight: 600 }}>
+            <span style={{ fontSize: '0.62rem', color: '#94a3b8', textTransform: 'uppercase' }}>Anchor (m)</span>
+            <span style={{ fontSize: '0.72rem', color: '#38bdf8', fontFamily: 'monospace', fontWeight: 600 }}>
               {selectedObject.coordinates || `(${selectedObject.x_m}m, ${selectedObject.y_m}m, ${selectedObject.z_m}m)`}
-            </div>
+            </span>
           </div>
 
-          {/* Dynamic Engineering Specs */}
+          {/* Dynamic Engineering Specifications Table */}
           {selectedObject.specs && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               {Object.entries(selectedObject.specs).map(([label, value]) => (
@@ -128,7 +208,7 @@ export default function RightPanel() {
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
-                    padding: '0.3rem 0.4rem',
+                    padding: '0.3rem 0.45rem',
                     backgroundColor: '#0f172a80',
                     borderRadius: '4px',
                     border: '1px solid #1e293b50',
@@ -152,14 +232,110 @@ export default function RightPanel() {
           color: '#64748b'
         }}>
           <MousePointer size={18} style={{ margin: '0 auto 0.4rem auto', color: '#38bdf8' }} />
-          <div style={{ fontWeight: 600, color: '#cbd5e1' }}>Interactive Inspector</div>
+          <div style={{ fontWeight: 600, color: '#cbd5e1' }}>Dynamic Selection Active</div>
           <div style={{ fontSize: '0.65rem', marginTop: '0.2rem' }}>
-            Click on any machine, fan, sensor, opening, or workstation in the 3D twin to view real engineering properties.
+            Click any machinery, fan, sensor, opening, or workstation in the 3D twin, or select from the quick list below.
           </div>
         </div>
       )}
 
-      {/* SECTION 2: Derived Factory Zone Specifications */}
+      {/* SECTION 2: 1-Click Quick Selector (Convenient testing of all scene entities) */}
+      <div style={{
+        backgroundColor: '#131b2e',
+        border: '1px solid #1e293b',
+        borderRadius: '8px',
+        padding: '0.75rem'
+      }}>
+        <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b', fontWeight: 700, marginBottom: '0.5rem' }}>
+          Select Entity from Scene
+        </div>
+
+        {/* Machinery */}
+        <div style={{ marginBottom: '0.5rem' }}>
+          <div style={{ fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <Box size={11} color="#38bdf8" /> Machinery ({equipment.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            {equipment.map((eq) => (
+              <button
+                key={eq.id}
+                onClick={() => handleSelectEquipment(eq)}
+                style={entityBtnStyle(selectedObject?.id === eq.id)}
+              >
+                <span>{eq.name}</span>
+                <span style={{ color: '#f59e0b', fontSize: '0.62rem' }}>{eq.sensible_heat_emission_kw} kW</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Fans */}
+        <div style={{ marginBottom: '0.5rem' }}>
+          <div style={{ fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <Wind size={11} color="#0284c7" /> Fans ({fans.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            {fans.map((fan) => (
+              <button
+                key={fan.id}
+                onClick={() => handleSelectFan(fan)}
+                style={entityBtnStyle(selectedObject?.id === fan.id)}
+              >
+                <span>{fan.name}</span>
+                <span style={{ color: '#38bdf8', fontSize: '0.62rem' }}>{fan.rated_airflow_cfm} CFM</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Sensors */}
+        <div style={{ marginBottom: '0.5rem' }}>
+          <div style={{ fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <Activity size={11} color="#10b981" /> Sensors ({sensors.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            {sensors.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => handleSelectSensor(s)}
+                style={entityBtnStyle(selectedObject?.id === s.id)}
+              >
+                <span>{s.name}</span>
+                <span style={{ color: '#10b981', fontSize: '0.62rem' }}>{s.height_zone}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Workstations & Openings */}
+        <div>
+          <div style={{ fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <Users size={11} color="#f59e0b" /> Stations & Apertures
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.25rem' }}>
+            {workstations.map((ws) => (
+              <button
+                key={ws.id}
+                onClick={() => handleSelectWorkstation(ws)}
+                style={entityBtnStyle(selectedObject?.id === ws.id)}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ws.name.replace('Workstation', 'Stn')}</span>
+              </button>
+            ))}
+            {openings.map((op) => (
+              <button
+                key={op.id}
+                onClick={() => handleSelectOpening(op)}
+                style={entityBtnStyle(selectedObject?.id === op.id)}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{op.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 3: Derived Factory Zone Specifications */}
       <div style={{
         backgroundColor: '#131b2e',
         border: '1px solid #1e293b',
@@ -188,17 +364,9 @@ export default function RightPanel() {
             <div style={{ fontWeight: 700, color: '#38bdf8', fontFamily: 'monospace' }}>{totalFanCfm.toLocaleString()} CFM</div>
           </div>
         </div>
-
-        {/* Entity Counts */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.6rem', padding: '0.4rem', backgroundColor: '#0f172a', borderRadius: '4px', fontSize: '0.65rem' }}>
-          <span>Machinery: <strong style={{ color: '#f8fafc' }}>{equipment.length}</strong></span>
-          <span>Fans: <strong style={{ color: '#38bdf8' }}>{fans.length}</strong></span>
-          <span>Sensors: <strong style={{ color: '#10b981' }}>{sensors.length}</strong></span>
-          <span>Openings: <strong style={{ color: '#cbd5e1' }}>{openings.length}</strong></span>
-        </div>
       </div>
 
-      {/* SECTION 3: Coordinate Standard Reference */}
+      {/* SECTION 4: Coordinate Standard Reference */}
       <div style={{
         backgroundColor: '#131b2e',
         border: '1px solid #1e293b',
@@ -209,9 +377,6 @@ export default function RightPanel() {
           <Compass size={14} />
           <span>Coordinate Convention</span>
         </div>
-        <div style={{ fontSize: '0.68rem', color: '#94a3b8', lineHeight: '1.4' }}>
-          Right-Handed Cartesian System:
-        </div>
         <ul style={{ margin: '0.4rem 0 0 1.1rem', padding: 0, color: '#cbd5e1', fontSize: '0.68rem', lineHeight: '1.5' }}>
           <li><strong style={{ color: '#ef4444' }}>+X</strong>: East / Length (0 → {dimensions.length_m}m)</li>
           <li><strong style={{ color: '#22c55e' }}>+Y</strong>: Up / Height (0 → {dimensions.height_m}m)</li>
@@ -220,7 +385,7 @@ export default function RightPanel() {
         </ul>
       </div>
 
-      {/* SECTION 4: Navigation Instructions */}
+      {/* SECTION 5: Navigation Instructions */}
       <div style={{
         marginTop: 'auto',
         backgroundColor: '#0a101d',
@@ -241,4 +406,23 @@ export default function RightPanel() {
       </div>
     </aside>
   );
+}
+
+function entityBtnStyle(isSelected) {
+  return {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '0.3rem 0.5rem',
+    borderRadius: '4px',
+    border: '1px solid',
+    borderColor: isSelected ? '#0284c7' : '#1e293b',
+    backgroundColor: isSelected ? '#0284c725' : '#0f172a',
+    color: isSelected ? '#38bdf8' : '#cbd5e1',
+    fontSize: '0.68rem',
+    fontWeight: isSelected ? 600 : 500,
+    cursor: 'pointer',
+    textAlign: 'left',
+    transition: 'all 0.15s ease'
+  };
 }

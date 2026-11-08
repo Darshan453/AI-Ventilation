@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
+import { Html } from '@react-three/drei';
 import { useAppStore } from '../store/useAppStore';
 import { getSensorPosition } from '../utils/coordinateTransforms';
 
 /**
  * SensorLayer renders environmental IoT monitoring nodes:
- * - Operator breathing zone sensor (Y = 1.5m)
- * - Equipment hotspot sensor (Y = 2.2m)
- * - Exhaust air discharge sensor (Y = 4.5m)
+ * - Operator breathing zone sensor (Y = 1.5m, Green)
+ * - Equipment hotspot sensor (Y = 2.2m, Amber/Red)
+ * - Exhaust air discharge sensor (Y = 4.5m, Purple)
  */
 export default function SensorLayer() {
   const factoryData = useAppStore((state) => state.factoryData);
@@ -57,13 +58,18 @@ function SensorItem({ sensor, position, ceilingHeight, isSelected, onSelect }) {
   const [hovered, setHovered] = useState(false);
   const [x, y, z] = position;
 
-  // Differentiate color based on height zone
   const isHotspot = sensor.height_zone === 'equipment_height';
   const isCeiling = sensor.height_zone === 'ceiling_height';
   
-  let zoneColor = '#10b981'; // green for breathing zone
-  if (isHotspot) zoneColor = '#f59e0b'; // amber for equipment hotspot
-  if (isCeiling) zoneColor = '#8b5cf6'; // purple for exhaust
+  let zoneColor = '#10b981'; // Green for breathing zone
+  let labelText = 'Sensor 01 (Breathing Zone)';
+  if (isHotspot) {
+    zoneColor = '#f59e0b'; // Amber for hotspot
+    labelText = 'Sensor 02 (Furnace Hotspot)';
+  } else if (isCeiling) {
+    zoneColor = '#a855f7'; // Purple for ceiling discharge
+    labelText = 'Sensor 03 (Exhaust Discharge)';
+  }
 
   const activeColor = isSelected ? '#38bdf8' : (hovered ? '#60a5fa' : zoneColor);
 
@@ -72,7 +78,6 @@ function SensorItem({ sensor, position, ceilingHeight, isSelected, onSelect }) {
     onSelect();
   };
 
-  // Ceiling suspension cable length
   const cableLength = Math.max(0.1, ceilingHeight - y);
 
   return (
@@ -82,42 +87,67 @@ function SensorItem({ sensor, position, ceilingHeight, isSelected, onSelect }) {
       onPointerOver={(e) => { e.stopPropagation(); setHovered(true); }}
       onPointerOut={() => setHovered(false)}
     >
-      {/* 1. Thin Suspension Cable from Ceiling (Y = ceilingHeight) */}
+      {/* 1. Suspension Cable from Ceiling */}
       <mesh position={[0, cableLength / 2, 0]}>
-        <cylinderGeometry args={[0.008, 0.008, cableLength, 8]} />
-        <meshBasicMaterial color="#64748b" />
+        <cylinderGeometry args={[0.01, 0.01, cableLength, 8]} />
+        <meshBasicMaterial color="#94a3b8" />
       </mesh>
 
-      {/* 2. Sensor Node Pod Body */}
+      {/* 2. Sensor Node Enclosure */}
       <mesh castShadow>
-        <cylinderGeometry args={[0.12, 0.12, 0.22, 16]} />
+        <cylinderGeometry args={[0.14, 0.14, 0.26, 16]} />
         <meshStandardMaterial
           color="#1e293b"
           metalness={0.7}
-          roughness={0.2}
+          roughness={0.25}
         />
       </mesh>
 
-      {/* 3. Glowing LED Status Ring */}
+      {/* 3. Glowing LED Status Torus */}
       <mesh position={[0, 0, 0]}>
-        <torusGeometry args={[0.13, 0.02, 12, 24]} />
-        <meshBasicMaterial color={activeColor} />
+        <torusGeometry args={[0.15, 0.025, 12, 24]} />
+        <meshStandardMaterial
+          color={activeColor}
+          emissive={activeColor}
+          emissiveIntensity={0.8}
+        />
       </mesh>
 
-      {/* 4. Antenna / Probe Tip */}
-      <mesh position={[0, -0.15, 0]}>
-        <cylinderGeometry args={[0.015, 0.015, 0.1, 8]} />
+      {/* 4. Sensor Sensing Tip */}
+      <mesh position={[0, -0.18, 0]}>
+        <cylinderGeometry args={[0.02, 0.02, 0.1, 8]} />
         <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.1} />
       </mesh>
 
-      {/* 5. Highlight Halo when Selected */}
+      {/* 5. Highlight Ring when Selected */}
       {isSelected && (
         <mesh position={[0, 0, 0]}>
-          <sphereGeometry args={[0.3, 16, 16]} />
-          <meshBasicMaterial color="#38bdf8" wireframe={true} transparent opacity={0.5} />
+          <sphereGeometry args={[0.32, 16, 16]} />
+          <meshBasicMaterial color="#38bdf8" wireframe={true} transparent opacity={0.6} />
         </mesh>
       )}
+
+      {/* 6. Floating Sensor Badge */}
+      <Html position={[0, 0.45, 0]} center distanceFactor={20} pointerEvents="none">
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.3rem',
+          padding: '0.15rem 0.45rem',
+          borderRadius: '4px',
+          backgroundColor: 'rgba(15, 23, 42, 0.92)',
+          border: `1px solid ${isSelected ? '#38bdf8' : zoneColor}`,
+          color: '#f8fafc',
+          fontSize: '10px',
+          fontWeight: 600,
+          whiteSpace: 'nowrap',
+          boxShadow: '0 2px 6px rgba(0,0,0,0.5)',
+          userSelect: 'none'
+        }}>
+          <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: zoneColor }} />
+          <span>{labelText}</span>
+        </div>
+      </Html>
     </group>
   );
 }
-
