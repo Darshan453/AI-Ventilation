@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PilotZoneGeometryAndEquipmentSchema",
+  "description": "Standardized schema for industrial factory pilot zones, equipment, ventilation fans, and sensor placements (Right-Handed Three.js Coordinate System).",
+  "type": "object",
+  "required": [
+    "zone_id",
+    "name",
+    "version",
+    "evidence_type",
+    "dimensions",
+    "coordinate_system",
+    "openings",
+    "equipment",
+    "fans",
+    "sensors",
+    "worker_stations"
+  ],
+  "properties": {
+    "zone_id": {
+      "type": "string",
+      "description": "Unique identifier for the pilot zone (e.g., zone_plant4_pilot_a)."
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable name of the facility zone."
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic versioning or revision string of the approved engineering geometry (e.g., v1.0.0)."
+    },
+    "approval_status": {
+      "type": "string",
+      "enum": ["draft", "pending_review", "approved", "superseded"],
+      "default": "approved"
+    },
+    "evidence_type": {
+      "type": "string",
+      "enum": ["Measured", "Calculated", "Simulated/predicted", "Illustrative/demo", "AI explanation"],
+      "description": "Strict evidence classification as mandated by system product principles."
+    },
+    "coordinate_system": {
+      "type": "object",
+      "required": ["origin", "units", "handedness", "axes"],
+      "properties": {
+        "origin": {
+          "type": "string",
+          "description": "Description of the zero-point: 'North-West floor corner at ground level (X=0, Y=0, Z=0)'."
+        },
+        "units": {
+          "type": "string",
+          "enum": ["meters", "millimeters"],
+          "default": "meters"
+        },
+        "handedness": {
+          "type": "string",
+          "enum": ["right-handed"],
+          "default": "right-handed",
+          "description": "Three.js standard right-handed Cartesian coordinate system."
+        },
+        "axes": {
+          "type": "object",
+          "required": ["x", "y", "z"],
+          "properties": {
+            "x": { "type": "string", "description": "Width / Easting (meters), increasing Eastwards" },
+            "y": { "type": "string", "description": "Elevation / Height (meters), increasing Upwards" },
+            "z": { "type": "string", "description": "Depth / Southing (meters), increasing Southwards (+X East × +Y Up = +Z South)" }
+          }
+        }
+      }
+    },
+    "dimensions": {
+      "type": "object",
+      "required": ["length_m", "width_m", "height_m", "volume_m3"],
+      "properties": {
+        "length_m": { "type": "number", "minimum": 1.0, "description": "Zone East-West dimension along X axis (meters)" },
+        "width_m": { "type": "number", "minimum": 1.0, "description": "Zone North-South dimension along Z axis (meters)" },
+        "height_m": { "type": "number", "minimum": 1.0, "description": "Zone clear height along Y axis (meters)" },
+        "volume_m3": { "type": "number", "minimum": 1.0, "description": "Net internal room volume (cubic meters)" }
+      }
+    },
+    "openings": {
+      "type": "array",
+      "description": "Air inlets, exhausts, windows, and doors that affect building ventilation.",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "wall", "x_m", "y_m", "z_m", "width_m", "height_m"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string", "enum": ["inlet_louver", "exhaust_damper", "door", "window", "natural_opening"] },
+          "wall": { "type": "string", "enum": ["north", "south", "east", "west", "ceiling"] },
+          "x_m": { "type": "number" },
+          "y_m": { "type": "number" },
+          "z_m": { "type": "number" },
+          "width_m": { "type": "number" },
+          "height_m": { "type": "number" },
+          "effective_area_m2": { "type": "number" },
+          "discharge_coefficient": { "type": "number", "default": 0.6 }
+        }
+      }
+    },
+    "equipment": {
+      "type": "array",
+      "description": "Industrial machinery, production lines, and significant heat-generating objects.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "category", "x_m", "y_m", "z_m", "length_m", "width_m", "height_m"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "category": { "type": "string", "enum": ["furnace", "cnc_machine", "injection_molding", "press", "assembly_station", "storage_rack"] },
+          "x_m": { "type": "number" },
+          "y_m": { "type": "number" },
+          "z_m": { "type": "number" },
+          "length_m": { "type": "number" },
+          "width_m": { "type": "number" },
+          "height_m": { "type": "number" },
+          "sensible_heat_emission_kw": { "type": "number", "description": "Estimated heat released into room environment (kW)" },
+          "surface_temperature_c": { "type": "number", "description": "Exterior equipment surface temperature (°C)" }
+        }
+      }
+    },
+    "fans": {
+      "type": "array",
+      "description": "Ventilation fans, blowers, and air-circulators available in the baseline.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "type", "x_m", "y_m", "z_m", "rotation_deg_y", "tilt_deg_x", "rated_airflow_cfm", "rated_power_kw", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "type": { "type": "string", "enum": ["wall_exhaust", "roof_extractor", "pedestal_man_cooler", "ceiling_hvls", "ducted_supply"] },
+          "x_m": { "type": "number" },
+          "y_m": { "type": "number" },
+          "z_m": { "type": "number" },
+          "rotation_deg_y": { "type": "number", "description": "Yaw angle in degrees around Y axis (0 = Facing South/positive Z)" },
+          "tilt_deg_x": { "type": "number", "description": "Pitch/tilt angle in degrees" },
+          "diameter_m": { "type": "number" },
+          "rated_airflow_cfm": { "type": "number", "description": "Primary manufacturer rated volumetric airflow in CFM (m³/s is computed: CFM * 0.000471947)" },
+          "rated_power_kw": { "type": "number" },
+          "current_speed_rpm": { "type": "number" },
+          "status": { "type": "string", "enum": ["running", "idle", "maintenance", "off"] }
+        }
+      }
+    },
+    "sensors": {
+      "type": "array",
+      "description": "Environmental IoT monitoring sensor nodes installed in the zone.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "sensor_type", "x_m", "y_m", "z_m", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "hardware_node_id": { "type": "string", "description": "ESP32 or MQTT client identifier" },
+          "sensor_type": { "type": "string", "enum": ["temperature_humidity", "air_velocity", "wbgt", "co2", "power_meter"] },
+          "x_m": { "type": "number" },
+          "y_m": { "type": "number" },
+          "z_m": { "type": "number" },
+          "height_zone": { "type": "string", "enum": ["breathing_zone", "equipment_height", "ceiling_height", "outdoor_reference"] },
+          "status": { "type": "string", "enum": ["online", "offline", "stale", "calibration_required"] },
+          "target_thresholds": {
+            "type": "object",
+            "properties": {
+              "max_temp_c": { "type": "number" },
+              "max_humidity_pct": { "type": "number" },
+              "min_velocity_ms": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "worker_stations": {
+      "type": "array",
+      "description": "Designated operator work locations where thermal comfort and air velocity matter most.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "x_m", "y_m", "z_m"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "x_m": { "type": "number" },
+          "y_m": { "type": "number" },
+          "z_m": { "type": "number" },
+          "shift_occupancy": { "type": "string", "enum": ["continuous", "intermittent", "unoccupied"] }
+        }
+      }
+    }
+  }
+}
