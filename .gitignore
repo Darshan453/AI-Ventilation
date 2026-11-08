@@ -2,6 +2,8 @@
 node_modules/
 client/node_modules/
 client/dist/
+.vite/
+client/.vite/
 
 # Logs
 npm-debug.log*

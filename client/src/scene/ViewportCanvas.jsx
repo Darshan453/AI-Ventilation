@@ -1,119 +1,74 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Grid, Line } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
+import { 
+  Maximize2, 
+  Layers, 
+  Eye, 
+  EyeOff, 
+  Box, 
+  Wind, 
+  Activity, 
+  Users, 
+  Compass, 
+  Grid as GridIcon,
+  Home
+} from 'lucide-react';
+
 import { useAppStore } from '../store/useAppStore';
-
-/**
- * 1m³ Calibration & Origin Test Cube sitting on the ground (Y = 0.5)
- */
-function OriginTestCube() {
-  const [hovered, setHovered] = useState(false);
-  const selectedObject = useAppStore((state) => state.selectedObject);
-  const setSelectedObject = useAppStore((state) => state.setSelectedObject);
-
-  const isSelected = selectedObject?.id === 'origin_calibration_cube';
-
-  const handleClick = (e) => {
-    e.stopPropagation();
-    setSelectedObject({
-      id: 'origin_calibration_cube',
-      name: 'Origin Calibration Cube (1m³)',
-      type: 'Calibration Reference',
-      x: 0,
-      y: 0.5,
-      z: 0,
-      dimensions: '1.0m × 1.0m × 1.0m',
-      material: 'Aluminum Structural Extrusion',
-      status: 'Active Anchor'
-    });
-  };
-
-  return (
-    <mesh
-      position={[0, 0.5, 0]}
-      onClick={handleClick}
-      onPointerOver={(e) => { e.stopPropagation(); setHovered(true); }}
-      onPointerOut={() => setHovered(false)}
-      castShadow
-      receiveShadow
-    >
-      <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial
-        color={isSelected ? '#38bdf8' : (hovered ? '#60a5fa' : '#2563eb')}
-        metalness={0.4}
-        roughness={0.3}
-        wireframe={false}
-      />
-    </mesh>
-  );
-}
-
-/**
- * Coordinate Reference Arrows adhering strictly to:
- * +X East (Red), +Y Up (Green), +Z South (Blue)
- */
-function CoordinateAxesGuide() {
-  const axisLength = 4;
-
-  return (
-    <group position={[0, 0.05, 0]}>
-      {/* +X Axis (East) - Red */}
-      <Line
-        points={[[0, 0, 0], [axisLength, 0, 0]]}
-        color="#ef4444"
-        lineWidth={3}
-      />
-      {/* +Y Axis (Up) - Green */}
-      <Line
-        points={[[0, 0, 0], [0, axisLength, 0]]}
-        color="#22c55e"
-        lineWidth={3}
-      />
-      {/* +Z Axis (South) - Blue */}
-      <Line
-        points={[[0, 0, 0], [0, 0, axisLength]]}
-        color="#3b82f6"
-        lineWidth={3}
-      />
-    </group>
-  );
-}
-
-/**
- * Subtly indicates the 24m × 14m × 6.5m factory envelope boundary on the floor
- */
-function FactoryFloorBoundary() {
-  const length = 24; // +X East
-  const width = 14;  // +Z South
-
-  // Floor rectangle outline from (0,0,0) to (24, 0, 14)
-  const floorPoints = [
-    [0, 0.02, 0],
-    [length, 0.02, 0],
-    [length, 0.02, width],
-    [0, 0.02, width],
-    [0, 0.02, 0],
-  ];
-
-  return (
-    <group>
-      {/* Zone footprint boundary */}
-      <Line
-        points={floorPoints}
-        color="#0284c7"
-        lineWidth={2}
-      />
-      {/* Low-contrast floor plane */}
-      <mesh position={[length / 2, 0, width / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[length, width]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.8} metalness={0.2} />
-      </mesh>
-    </group>
-  );
-}
+import FactoryScene from './FactoryScene';
 
 export default function ViewportCanvas() {
+  const controlsRef = useRef();
+
+  const factoryData = useAppStore((state) => state.factoryData);
   const setSelectedObject = useAppStore((state) => state.setSelectedObject);
+
+  // Viewport Toggles from Store
+  const showCeiling = useAppStore((state) => state.showCeiling);
+  const setShowCeiling = useAppStore((state) => state.setShowCeiling);
+
+  const wallDisplayMode = useAppStore((state) => state.wallDisplayMode);
+  const setWallDisplayMode = useAppStore((state) => state.setWallDisplayMode);
+
+  const showEquipment = useAppStore((state) => state.showEquipment);
+  const setShowEquipment = useAppStore((state) => state.setShowEquipment);
+
+  const showFans = useAppStore((state) => state.showFans);
+  const setShowFans = useAppStore((state) => state.setShowFans);
+
+  const showSensors = useAppStore((state) => state.showSensors);
+  const setShowSensors = useAppStore((state) => state.setShowSensors);
+
+  const showWorkstations = useAppStore((state) => state.showWorkstations);
+  const setShowWorkstations = useAppStore((state) => state.setShowWorkstations);
+
+  const showAxes = useAppStore((state) => state.showAxes);
+  const setShowAxes = useAppStore((state) => state.setShowAxes);
+
+  const showGrid = useAppStore((state) => state.showGrid);
+  const setShowGrid = useAppStore((state) => state.setShowGrid);
+
+  const fitFactoryToViewport = useAppStore((state) => state.fitFactoryToViewport);
+
+  const dimensions = factoryData?.dimensions || { length_m: 24, width_m: 14, height_m: 6.5 };
+  const { length_m: L, width_m: W, height_m: H } = dimensions;
+
+  // Handle Fit View action
+  const handleFitView = () => {
+    fitFactoryToViewport();
+    if (controlsRef.current) {
+      controlsRef.current.target.set(L / 2, H * 0.35, W / 2);
+      controlsRef.current.update();
+    }
+  };
+
+  // Cycle wall display modes
+  const handleCycleWallMode = () => {
+    const modes = ['cutaway', 'full', 'wireframe', 'hidden'];
+    const nextIdx = (modes.indexOf(wallDisplayMode) + 1) % modes.length;
+    setWallDisplayMode(modes[nextIdx]);
+  };
 
   return (
     <div
@@ -125,65 +80,164 @@ export default function ViewportCanvas() {
       }}
       onClick={() => setSelectedObject(null)}
     >
+      {/* 3D WebGL Canvas */}
       <Canvas
-        camera={{ position: [20, 16, 26], fov: 45, near: 0.1, far: 1000 }}
+        camera={{
+          position: [L * 1.05, H * 2.2, W * 1.85],
+          fov: 45,
+          near: 0.1,
+          far: 1000
+        }}
         shadows
         style={{ width: '100%', height: '100%' }}
       >
         <color attach="background" args={['#070b14']} />
-        
-        {/* Lights */}
-        <ambientLight intensity={0.65} />
+
+        {/* Studio Industrial Lighting Setup */}
+        <ambientLight intensity={0.7} />
         <directionalLight
-          position={[25, 30, 20]}
-          intensity={1.2}
+          position={[L * 1.2, H * 3.0, W * 1.2]}
+          intensity={1.25}
           castShadow
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
+          shadow-camera-near={0.5}
+          shadow-camera-far={120}
+          shadow-camera-left={-25}
+          shadow-camera-right={25}
+          shadow-camera-top={25}
+          shadow-camera-bottom={-25}
         />
-        <directionalLight position={[-10, 15, -10]} intensity={0.3} />
+        <directionalLight position={[-L * 0.5, H * 2.0, -W * 0.5]} intensity={0.4} />
 
         {/* Orbit Controls */}
         <OrbitControls
+          ref={controlsRef}
           makeDefault
-          target={[12, 2, 7]} // Look towards center of Pilot Zone
-          maxPolarAngle={Math.PI / 2.05} // Prevent going below ground level
+          target={[L / 2, H * 0.35, W / 2]} // Orbit around geometric center of the factory
+          maxPolarAngle={Math.PI / 2.05} // Prevent camera from plunging below ground level
           minDistance={3}
-          maxDistance={100}
+          maxDistance={120}
           enableDamping
-          dampingFactor={0.05}
+          dampingFactor={0.06}
         />
 
-        {/* Infinite Grid centered around factory floor */}
-        <Grid
-          position={[12, 0, 7]}
-          args={[60, 60]}
-          cellSize={1}
-          cellThickness={0.6}
-          cellColor="#1e293b"
-          sectionSize={5}
-          sectionThickness={1.2}
-          sectionColor="#334155"
-          fadeDistance={70}
-          fadeStrength={1}
-        />
-
-        {/* Factory Floor Footprint */}
-        <FactoryFloorBoundary />
-
-        {/* Coordinate Reference Arrows (+X East, +Y Up, +Z South) */}
-        <CoordinateAxesGuide />
-
-        {/* Origin Calibration Test Cube at (0, 0.5, 0) */}
-        <OriginTestCube />
+        {/* Complete Factory 3D Scene */}
+        <FactoryScene />
       </Canvas>
 
-      {/* Viewport Inset Overlay: Coordinate Compass & Legend */}
+      {/* Floating Viewport Controls Toolbar */}
+      <div style={{
+        position: 'absolute',
+        top: '1rem',
+        left: '1rem',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '0.4rem',
+        backgroundColor: 'rgba(12, 18, 32, 0.85)',
+        backdropFilter: 'blur(8px)',
+        border: '1px solid #1e293b',
+        borderRadius: '8px',
+        padding: '0.35rem 0.5rem',
+        zIndex: 5
+      }}>
+        {/* Fit to Viewport Button */}
+        <button
+          onClick={(e) => { e.stopPropagation(); handleFitView(); }}
+          title="Fit Factory to Viewport"
+          style={toolbarBtnStyle(false)}
+        >
+          <Maximize2 size={14} />
+          <span style={{ fontSize: '0.7rem' }}>Fit View</span>
+        </button>
+
+        <div style={{ width: '1px', height: '18px', backgroundColor: '#334155', margin: '0 0.15rem' }} />
+
+        {/* Wall Mode Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); handleCycleWallMode(); }}
+          title={`Walls: ${wallDisplayMode.toUpperCase()} (Click to toggle)`}
+          style={toolbarBtnStyle(wallDisplayMode !== 'hidden')}
+        >
+          <Layers size={14} />
+          <span style={{ fontSize: '0.7rem', textTransform: 'capitalize' }}>Walls: {wallDisplayMode}</span>
+        </button>
+
+        {/* Ceiling Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setShowCeiling(!showCeiling); }}
+          title="Toggle Ceiling"
+          style={toolbarBtnStyle(showCeiling)}
+        >
+          <Home size={14} />
+          <span style={{ fontSize: '0.7rem' }}>Ceiling</span>
+        </button>
+
+        {/* Equipment Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setShowEquipment(!showEquipment); }}
+          title="Toggle Industrial Machinery"
+          style={toolbarBtnStyle(showEquipment)}
+        >
+          <Box size={14} />
+          <span style={{ fontSize: '0.7rem' }}>Machinery</span>
+        </button>
+
+        {/* Fans Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setShowFans(!showFans); }}
+          title="Toggle Ventilation Fans"
+          style={toolbarBtnStyle(showFans)}
+        >
+          <Wind size={14} />
+          <span style={{ fontSize: '0.7rem' }}>Fans</span>
+        </button>
+
+        {/* Sensors Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setShowSensors(!showSensors); }}
+          title="Toggle Environmental Sensors"
+          style={toolbarBtnStyle(showSensors)}
+        >
+          <Activity size={14} />
+          <span style={{ fontSize: '0.7rem' }}>Sensors</span>
+        </button>
+
+        {/* Workstations Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setShowWorkstations(!showWorkstations); }}
+          title="Toggle Operator Workstations"
+          style={toolbarBtnStyle(showWorkstations)}
+        >
+          <Users size={14} />
+          <span style={{ fontSize: '0.7rem' }}>Stations</span>
+        </button>
+
+        {/* Axes Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setShowAxes(!showAxes); }}
+          title="Toggle Coordinate Axes"
+          style={toolbarBtnStyle(showAxes)}
+        >
+          <Compass size={14} />
+        </button>
+
+        {/* Grid Toggle */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setShowGrid(!showGrid); }}
+          title="Toggle Ground Metric Grid"
+          style={toolbarBtnStyle(showGrid)}
+        >
+          <GridIcon size={14} />
+        </button>
+      </div>
+
+      {/* Coordinate Inset Legend */}
       <div style={{
         position: 'absolute',
         bottom: '1rem',
         left: '1rem',
-        backgroundColor: 'rgba(12, 18, 32, 0.85)',
+        backgroundColor: 'rgba(12, 18, 32, 0.88)',
         backdropFilter: 'blur(8px)',
         border: '1px solid #1e293b',
         borderRadius: '8px',
@@ -195,19 +249,36 @@ export default function ViewportCanvas() {
         fontSize: '0.68rem',
         color: '#94a3b8'
       }}>
-        <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.72rem' }}>
-          3D Viewport Reference
+        <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.72rem', display: 'flex', justifyContent: 'space-between' }}>
+          <span>Right-Handed Coordinate Standards</span>
+          <span style={{ color: '#38bdf8', fontFamily: 'monospace' }}>Origin: NW (0,0,0)</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          <span style={{ color: '#ef4444', fontWeight: 700 }}>■ +X East (24m)</span>
-          <span style={{ color: '#22c55e', fontWeight: 700 }}>■ +Y Up (6.5m)</span>
-          <span style={{ color: '#3b82f6', fontWeight: 700 }}>■ +Z South (14m)</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <span style={{ color: '#ef4444', fontWeight: 700 }}>■ +X East ({L}m)</span>
+          <span style={{ color: '#22c55e', fontWeight: 700 }}>■ +Y Up ({H}m)</span>
+          <span style={{ color: '#3b82f6', fontWeight: 700 }}>■ +Z South ({W}m)</span>
         </div>
         <div style={{ fontSize: '0.62rem', color: '#64748b' }}>
-          Origin at NW corner (0,0,0) • Test Cube: [0, 0.5, 0]
+          Real physical gaps for all wall openings • Units in metres
         </div>
       </div>
     </div>
   );
 }
 
+function toolbarBtnStyle(isActive) {
+  return {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.35rem',
+    padding: '0.3rem 0.55rem',
+    borderRadius: '5px',
+    border: '1px solid',
+    borderColor: isActive ? '#0284c7' : '#334155',
+    backgroundColor: isActive ? '#0369a130' : 'transparent',
+    color: isActive ? '#38bdf8' : '#94a3b8',
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+    outline: 'none'
+  };
+}
