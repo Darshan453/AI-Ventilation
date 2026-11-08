@@ -1,12 +1,12 @@
 import React from 'react';
-import { 
-  Info, 
-  Layers, 
-  Maximize2, 
-  Zap, 
-  Wind, 
-  Thermometer, 
-  MousePointer, 
+import {
+  Info,
+  Layers,
+  Maximize2,
+  Zap,
+  Wind,
+  Thermometer,
+  MousePointer,
   Move3d,
   Compass,
   CheckCircle2,
@@ -15,14 +15,22 @@ import {
   Activity,
   Box,
   Users,
-  DoorOpen
+  RotateCw,
+  Power,
+  RotateCcw
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
+import { calculateDischargeVelocity, calculateThrowDistance, TERMINAL_VELOCITY_MS } from '../utils/airflowThrow';
 
 export default function RightPanel() {
   const factoryData = useAppStore((state) => state.factoryData);
   const selectedObject = useAppStore((state) => state.selectedObject);
   const setSelectedObject = useAppStore((state) => state.setSelectedObject);
+
+  const gizmoMode = useAppStore((state) => state.gizmoMode);
+  const setGizmoMode = useAppStore((state) => state.setGizmoMode);
+  const updateFan = useAppStore((state) => state.updateFan);
+  const resetFanToBaseline = useAppStore((state) => state.resetFanToBaseline);
 
   const dimensions = factoryData?.dimensions || { length_m: 24, width_m: 14, height_m: 6.5, volume_m3: 2184 };
   const equipment = factoryData?.equipment || [];
@@ -35,6 +43,13 @@ export default function RightPanel() {
   const totalHeatKw = equipment.reduce((acc, eq) => acc + (eq.sensible_heat_emission_kw || 0), 0);
   const totalFanCfm = fans.reduce((acc, f) => acc + (f.rated_airflow_cfm || 0), 0);
   const floorAreaM2 = dimensions.length_m * dimensions.width_m;
+
+  const isFanSelected = selectedObject?.objectCategory === 'Ventilation Fan Equipment';
+  const activeFan = isFanSelected ? fans.find((f) => f.id === selectedObject.id) : null;
+
+  // Analytical Jet Throw Calculations for selected fan
+  const fanV0 = activeFan ? calculateDischargeVelocity(activeFan.rated_airflow_cfm, activeFan.diameter_m) : 0;
+  const fanThrow = activeFan ? calculateThrowDistance(activeFan.rated_airflow_cfm, activeFan.diameter_m, TERMINAL_VELOCITY_MS) : 0;
 
   // Helper to select an entity from the quick list
   const handleSelectEquipment = (eq) => {
@@ -62,7 +77,7 @@ export default function RightPanel() {
         'Rated Airflow': `${fan.rated_airflow_cfm?.toLocaleString()} CFM`,
         'Rated Power': `${fan.rated_power_kw} kW`,
         'Operating Speed': `${fan.current_speed_rpm || 0} RPM`,
-        'Orientation': `Yaw: ${fan.rotation_deg_y}°, Pitch: ${fan.tilt_deg_x}°`,
+        'Orientation': `Yaw: ${Math.round(fan.rotation_deg_y)}°, Pitch: ${Math.round(fan.tilt_deg_x)}°`,
         'Operating Status': fan.status.toUpperCase()
       }
     });
@@ -198,6 +213,131 @@ export default function RightPanel() {
               {selectedObject.coordinates || `(${selectedObject.x_m}m, ${selectedObject.y_m}m, ${selectedObject.z_m}m)`}
             </span>
           </div>
+
+          {/* FAN MANIPULATION & GIZMO CONTROLS (If Fan Selected) */}
+          {isFanSelected && activeFan && (
+            <div style={{
+              backgroundColor: '#0c1220',
+              borderRadius: '6px',
+              padding: '0.6rem',
+              marginBottom: '0.75rem',
+              border: '1px solid #0284c750'
+            }}>
+              <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#38bdf8', fontWeight: 700, marginBottom: '0.4rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}><Move3d size={12} /> Fan 3D Manipulation</span>
+                <span style={{ color: activeFan.status === 'running' ? '#10b981' : '#f87171', fontWeight: 700 }}>
+                  ● {activeFan.status.toUpperCase()}
+                </span>
+              </div>
+
+              {/* Transform Gizmo Mode Selector */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.25rem', marginBottom: '0.5rem' }}>
+                <button
+                  onClick={() => setGizmoMode(gizmoMode === 'translate' ? 'off' : 'translate')}
+                  style={gizmoBtnStyle(gizmoMode === 'translate')}
+                >
+                  <Move3d size={11} /> Move
+                </button>
+                <button
+                  onClick={() => setGizmoMode(gizmoMode === 'rotate' ? 'off' : 'rotate')}
+                  style={gizmoBtnStyle(gizmoMode === 'rotate')}
+                >
+                  <RotateCw size={11} /> Aim
+                </button>
+                <button
+                  onClick={() => {
+                    const newStatus = activeFan.status === 'running' ? 'stopped' : 'running';
+                    updateFan(activeFan.id, { status: newStatus });
+                  }}
+                  style={{
+                    ...gizmoBtnStyle(activeFan.status === 'running'),
+                    borderColor: activeFan.status === 'running' ? '#10b981' : '#334155',
+                    color: activeFan.status === 'running' ? '#34d399' : '#94a3b8'
+                  }}
+                >
+                  <Power size={11} /> {activeFan.status === 'running' ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              {/* Sliders for Yaw & Pitch */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginBottom: '0.5rem' }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.15rem' }}>
+                    <span>Yaw Angle (Rotation)</span>
+                    <span style={{ color: '#38bdf8', fontFamily: 'monospace' }}>{Math.round(activeFan.rotation_deg_y)}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="360"
+                    step="1"
+                    value={activeFan.rotation_deg_y}
+                    onChange={(e) => updateFan(activeFan.id, { rotation_deg_y: parseFloat(e.target.value) })}
+                    style={{ width: '100%', accentColor: '#0284c7', height: '4px' }}
+                  />
+                </div>
+
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.15rem' }}>
+                    <span>Pitch Angle (Tilt)</span>
+                    <span style={{ color: '#38bdf8', fontFamily: 'monospace' }}>{Math.round(activeFan.tilt_deg_x)}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-45"
+                    max="45"
+                    step="1"
+                    value={activeFan.tilt_deg_x}
+                    onChange={(e) => updateFan(activeFan.id, { tilt_deg_x: parseFloat(e.target.value) })}
+                    style={{ width: '100%', accentColor: '#0284c7', height: '4px' }}
+                  />
+                </div>
+              </div>
+
+              {/* Analytical Jet Throw Readout (ASHRAE Math) */}
+              <div style={{
+                backgroundColor: '#0f172a',
+                borderRadius: '4px',
+                padding: '0.4rem',
+                border: '1px solid #1e293b',
+                fontSize: '0.65rem'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                  <span style={{ color: '#94a3b8' }}>Discharge Velocity (v₀):</span>
+                  <span style={{ fontWeight: 700, color: '#38bdf8', fontFamily: 'monospace' }}>{fanV0.toFixed(2)} m/s</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                  <span style={{ color: '#94a3b8' }}>Terminal Reach (to 0.5 m/s):</span>
+                  <span style={{ fontWeight: 700, color: '#10b981', fontFamily: 'monospace' }}>{fanThrow.toFixed(1)} m</span>
+                </div>
+                <div style={{ fontSize: '0.58rem', color: '#f59e0b', marginTop: '0.25rem' }}>
+                  [Calculated: ASHRAE Jet Decay Model - Not CFD]
+                </div>
+              </div>
+
+              {/* Reset to Baseline Button */}
+              <button
+                onClick={() => resetFanToBaseline(activeFan.id)}
+                style={{
+                  marginTop: '0.5rem',
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.35rem',
+                  padding: '0.3rem',
+                  borderRadius: '4px',
+                  backgroundColor: '#1e293b',
+                  border: '1px solid #334155',
+                  color: '#cbd5e1',
+                  fontSize: '0.65rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <RotateCcw size={11} /> Reset Fan to Baseline
+              </button>
+            </div>
+          )}
 
           {/* Dynamic Engineering Specifications Table */}
           {selectedObject.specs && (
@@ -423,6 +563,25 @@ function entityBtnStyle(isSelected) {
     fontWeight: isSelected ? 600 : 500,
     cursor: 'pointer',
     textAlign: 'left',
+    transition: 'all 0.15s ease'
+  };
+}
+
+function gizmoBtnStyle(isActive) {
+  return {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '0.25rem',
+    padding: '0.3rem',
+    borderRadius: '4px',
+    border: '1px solid',
+    borderColor: isActive ? '#0284c7' : '#334155',
+    backgroundColor: isActive ? '#0284c730' : '#1e293b',
+    color: isActive ? '#38bdf8' : '#94a3b8',
+    fontSize: '0.65rem',
+    fontWeight: 600,
+    cursor: 'pointer',
     transition: 'all 0.15s ease'
   };
 }
