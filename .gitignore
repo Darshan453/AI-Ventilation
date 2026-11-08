@@ -1,8 +1,13 @@
+# Node / Dependencies
 node_modules/
-dist/
-.DS_Store
-*.local
-.env
-.system_generated/
-scratch/
+client/node_modules/
+client/dist/
 
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS Files
+.DS_Store
+Thumbs.db

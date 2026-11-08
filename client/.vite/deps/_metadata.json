@@ -1,0 +1,70 @@
+{
+  "hash": "331d9f2a",
+  "configHash": "caddb99e",
+  "lockfileHash": "996a4934",
+  "browserHash": "5888d122",
+  "optimized": {
+    "react": {
+      "src": "../../node_modules/react/index.js",
+      "file": "react.js",
+      "fileHash": "7225ca0e",
+      "needsInterop": true
+    },
+    "react-dom/client": {
+      "src": "../../node_modules/react-dom/client.js",
+      "file": "react-dom_client.js",
+      "fileHash": "bce6b2e1",
+      "needsInterop": true
+    },
+    "lucide-react": {
+      "src": "../../node_modules/lucide-react/dist/esm/lucide-react.js",
+      "file": "lucide-react.js",
+      "fileHash": "7e166979",
+      "needsInterop": false
+    },
+    "@react-three/fiber": {
+      "src": "../../node_modules/@react-three/fiber/dist/react-three-fiber.esm.js",
+      "file": "@react-three_fiber.js",
+      "fileHash": "56157061",
+      "needsInterop": false
+    },
+    "@react-three/drei": {
+      "src": "../../node_modules/@react-three/drei/index.js",
+      "file": "@react-three_drei.js",
+      "fileHash": "8dc2457f",
+      "needsInterop": false
+    },
+    "zustand": {
+      "src": "../../node_modules/zustand/esm/index.mjs",
+      "file": "zustand.js",
+      "fileHash": "3d2f6e8a",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "chunk-CSRC5HA4": {
+      "file": "chunk-CSRC5HA4.js"
+    },
+    "chunk-VHAWPERQ": {
+      "file": "chunk-VHAWPERQ.js"
+    },
+    "chunk-CXJVSOYI": {
+      "file": "chunk-CXJVSOYI.js"
+    },
+    "chunk-TWJRYSII": {
+      "file": "chunk-TWJRYSII.js"
+    },
+    "hls-B4M7B7ZT": {
+      "file": "hls-B4M7B7ZT.js"
+    },
+    "chunk-GJMJWLKI": {
+      "file": "chunk-GJMJWLKI.js"
+    },
+    "vision_bundle-CLHVUQTO": {
+      "file": "vision_bundle-CLHVUQTO.js"
+    },
+    "chunk-DC5AMYBS": {
+      "file": "chunk-DC5AMYBS.js"
+    }
+  }
+}
