@@ -4,15 +4,13 @@ import { OrbitControls } from '@react-three/drei';
 import { 
   Maximize2, 
   Layers, 
-  Eye, 
-  EyeOff, 
+  Home, 
   Box, 
   Wind, 
   Activity, 
   Users, 
   Compass, 
-  Grid as GridIcon,
-  Home
+  Grid as GridIcon
 } from 'lucide-react';
 
 import { useAppStore } from '../store/useAppStore';
@@ -75,7 +73,7 @@ export default function ViewportCanvas() {
       style={{
         flex: 1,
         position: 'relative',
-        backgroundColor: '#070b14',
+        backgroundColor: '#090e17',
         overflow: 'hidden'
       }}
       onClick={() => setSelectedObject(null)}
@@ -91,13 +89,19 @@ export default function ViewportCanvas() {
         shadows
         style={{ width: '100%', height: '100%' }}
       >
-        <color attach="background" args={['#070b14']} />
+        <color attach="background" args={['#090e17']} />
 
-        {/* Studio Industrial Lighting Setup */}
-        <ambientLight intensity={0.7} />
+        {/* ================= HIGH-VISIBILITY INDUSTRIAL LIGHTING ================= */}
+        {/* 1. Hemispheric Daylight Fill for overall ambient brightness */}
+        <hemisphereLight skyColor="#e2e8f0" groundColor="#1e293b" intensity={1.15} />
+
+        {/* 2. Soft Ambient Lighting */}
+        <ambientLight intensity={1.0} />
+
+        {/* 3. Primary Key Directional Sunlight with Shadows */}
         <directionalLight
-          position={[L * 1.2, H * 3.0, W * 1.2]}
-          intensity={1.25}
+          position={[L * 1.3, H * 3.2, W * 1.3]}
+          intensity={1.75}
           castShadow
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
@@ -108,14 +112,23 @@ export default function ViewportCanvas() {
           shadow-camera-top={25}
           shadow-camera-bottom={-25}
         />
-        <directionalLight position={[-L * 0.5, H * 2.0, -W * 0.5]} intensity={0.4} />
+
+        {/* 4. Secondary Fill Directional Light (illuminates front cutaway view) */}
+        <directionalLight position={[-L * 0.4, H * 2.0, W * 1.6]} intensity={0.9} />
+
+        {/* 5. Overhead High-Bay Industrial Factory Downlights */}
+        {/* Bay Light 1: Over CNC Machine & Operator Station */}
+        <pointLight position={[7, 5.8, 8]} intensity={1.5} distance={18} decay={1.5} color="#f8fafc" />
+        {/* Bay Light 2: Over Tempering Furnace Hotspot */}
+        <pointLight position={[17, 5.8, 4.5]} intensity={1.6} distance={18} decay={1.5} color="#ffedd5" />
+        {/* ====================================================================== */}
 
         {/* Orbit Controls */}
         <OrbitControls
           ref={controlsRef}
           makeDefault
-          target={[L / 2, H * 0.35, W / 2]} // Orbit around geometric center of the factory
-          maxPolarAngle={Math.PI / 2.05} // Prevent camera from plunging below ground level
+          target={[L / 2, H * 0.35, W / 2]}
+          maxPolarAngle={Math.PI / 2.05}
           minDistance={3}
           maxDistance={120}
           enableDamping
@@ -134,7 +147,7 @@ export default function ViewportCanvas() {
         display: 'flex',
         alignItems: 'center',
         gap: '0.4rem',
-        backgroundColor: 'rgba(12, 18, 32, 0.85)',
+        backgroundColor: 'rgba(12, 18, 32, 0.92)',
         backdropFilter: 'blur(8px)',
         border: '1px solid #1e293b',
         borderRadius: '8px',
@@ -237,7 +250,7 @@ export default function ViewportCanvas() {
         position: 'absolute',
         bottom: '1rem',
         left: '1rem',
-        backgroundColor: 'rgba(12, 18, 32, 0.88)',
+        backgroundColor: 'rgba(12, 18, 32, 0.92)',
         backdropFilter: 'blur(8px)',
         border: '1px solid #1e293b',
         borderRadius: '8px',

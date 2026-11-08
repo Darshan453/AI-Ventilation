@@ -1,5 +1,5 @@
-import React from 'react';
-import { Line } from '@react-three/drei';
+import React, { useMemo } from 'react';
+import { Line, Edges } from '@react-three/drei';
 import { useAppStore } from '../store/useAppStore';
 
 /**
@@ -8,6 +8,7 @@ import { useAppStore } from '../store/useAppStore';
  * - +X axis: East (Red)
  * - +Y axis: Up (Green)
  * - +Z axis: South (Blue)
+ * - Clean zone envelope boundary (using Edges, zero diagonal clutter)
  */
 export default function CoordinateGuides() {
   const showAxes = useAppStore((state) => state.showAxes);
@@ -28,9 +29,8 @@ export default function CoordinateGuides() {
           color="#ef4444"
           lineWidth={4}
         />
-        {/* +X Arrow Head */}
         <mesh position={[arrowLength, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-          <coneGeometry args={[0.15, 0.4, 12]} />
+          <coneGeometry args={[0.15, 0.4, 16]} />
           <meshBasicMaterial color="#ef4444" />
         </mesh>
 
@@ -40,9 +40,8 @@ export default function CoordinateGuides() {
           color="#22c55e"
           lineWidth={4}
         />
-        {/* +Y Arrow Head */}
         <mesh position={[0, arrowLength, 0]}>
-          <coneGeometry args={[0.15, 0.4, 12]} />
+          <coneGeometry args={[0.15, 0.4, 16]} />
           <meshBasicMaterial color="#22c55e" />
         </mesh>
 
@@ -52,27 +51,24 @@ export default function CoordinateGuides() {
           color="#3b82f6"
           lineWidth={4}
         />
-        {/* +Z Arrow Head */}
         <mesh position={[0, 0, arrowLength]} rotation={[Math.PI / 2, 0, 0]}>
-          <coneGeometry args={[0.15, 0.4, 12]} />
+          <coneGeometry args={[0.15, 0.4, 16]} />
           <meshBasicMaterial color="#3b82f6" />
         </mesh>
 
         {/* NW Origin Marker Sphere */}
         <mesh position={[0, 0, 0]}>
-          <sphereGeometry args={[0.15, 16, 16]} />
-          <meshBasicMaterial color="#f8fafc" />
+          <sphereGeometry args={[0.16, 16, 16]} />
+          <meshStandardMaterial color="#f8fafc" emissive="#38bdf8" emissiveIntensity={0.5} />
         </mesh>
       </group>
 
-      {/* 2. Full Physical Zone Envelope Wireframe [24m x 6.5m x 14m] */}
-      <group position={[L / 2, H / 2, W / 2]}>
-        <mesh>
-          <boxGeometry args={[L, H, W]} />
-          <meshBasicMaterial color="#0284c7" wireframe={true} transparent opacity={0.15} />
-        </mesh>
-      </group>
+      {/* 2. Full Physical Zone Envelope [24m x 6.5m x 14m] using clean Edges (Zero diagonals) */}
+      <mesh position={[L / 2, H / 2, W / 2]}>
+        <boxGeometry args={[L, H, W]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        <Edges color="#0284c7" threshold={15} opacity={0.3} transparent />
+      </mesh>
     </group>
   );
 }
-
