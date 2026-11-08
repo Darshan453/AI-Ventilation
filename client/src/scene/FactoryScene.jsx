@@ -8,6 +8,7 @@ import FactoryStructure from './FactoryStructure';
 import OpeningsLayer from './OpeningsLayer';
 import EquipmentLayer from './EquipmentLayer';
 import FanLayer from './FanLayer';
+import GhostBaselineFans from './GhostBaselineFans';
 import SensorLayer from './SensorLayer';
 import WorkstationLayer from './WorkstationLayer';
 import CoordinateGuides from './CoordinateGuides';
@@ -65,6 +66,9 @@ export default function FactoryScene() {
 
       {/* 5. Ventilation Fans (Wall Exhaust & Pedestal Fans) */}
       <FanLayer />
+
+      {/* 5b. Ghost Baseline Fans (Shows original layout when scenario is active) */}
+      <GhostBaselineFans />
 
       {/* 6. Environmental IoT Sensor Pods */}
       <SensorLayer />

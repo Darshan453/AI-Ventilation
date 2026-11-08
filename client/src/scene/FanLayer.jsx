@@ -9,10 +9,12 @@ import AirflowCone from './AirflowCone';
 
 /**
  * FanLayer renders ventilation equipment:
- * - High-level wall exhaust fan (cowl, hub, spinning impeller)
- * - Pedestal man-cooler fan (base, vertical column, directional head with yaw & pitch)
- * - Interactive TransformControls Gizmo (constrained floor/wall drag, yaw/pitch rotation)
- * - Analytical Airflow Throw Cones (ASHRAE jet decay model)
+ * - High-level wall exhaust fan (cowl, hub, spinning impeller, inward suction capture envelope)
+ * - Pedestal man-cooler fan (base, vertical column, directional head with yaw & pitch, forward jet cone)
+ * - Decoupled TransformControls Gizmo:
+ *   - Translation attaches to floor base assembly (fanBaseRef)
+ *   - Rotation attaches to directional fan head (fanHeadRef)
+ * - Strict schema status: ["running", "idle", "maintenance", "off"]
  */
 export default function FanLayer() {
   const factoryData = useAppStore((state) => state.factoryData);
@@ -78,7 +80,8 @@ function FanItem({
   onSelect
 }) {
   const [hovered, setHovered] = useState(false);
-  const fanGroupRef = useRef();
+  const fanBaseRef = useRef(); // Entire assembly (translation target)
+  const fanHeadRef = useRef(); // Directional head at Y=1.6m (rotation target)
   const bladesRef = useRef();
 
   const isWallExhaust = fan.type === 'wall_exhaust';
@@ -86,7 +89,7 @@ function FanItem({
   const radius = diameter / 2;
   const isRunning = fan.status === 'running';
 
-  // Spin impeller if fan is running
+  // Spin impeller when running
   useFrame((_, delta) => {
     if (isRunning && bladesRef.current) {
       bladesRef.current.rotation.z += delta * 14;
@@ -98,14 +101,12 @@ function FanItem({
     onSelect();
   };
 
-  // Synchronize TransformControls movements back to Zustand store
-  const handleGizmoChange = () => {
-    if (!fanGroupRef.current) return;
-    const pos = fanGroupRef.current.position;
-    const rot = fanGroupRef.current.rotation;
+  // 1. Translation Handler (moves the assembly across floor or along wall)
+  const handleTranslateChange = () => {
+    if (!fanBaseRef.current) return;
+    const pos = fanBaseRef.current.position;
 
     if (isWallExhaust) {
-      // Wall exhaust fan: constrained along North wall plane (Z = 0.1)
       const clampedX = Math.max(0.6, Math.min(pos.x, dimensions.length_m - 0.6));
       const clampedY = Math.max(0.6, Math.min(pos.y, dimensions.height_m - 0.6));
       onUpdateFan({
@@ -114,28 +115,30 @@ function FanItem({
         z_m: 0.1
       });
     } else {
-      // Pedestal fan: constrained strictly to floor plane (Y = 0)
       const clampedX = Math.max(0.6, Math.min(pos.x, dimensions.length_m - 0.6));
       const clampedZ = Math.max(0.6, Math.min(pos.z, dimensions.width_m - 0.6));
-
-      if (gizmoMode === 'rotate') {
-        const yawDeg = ((rot.y * 180) / Math.PI) % 360;
-        const normalizedYaw = yawDeg < 0 ? yawDeg + 360 : yawDeg;
-        const pitchDeg = ((rot.x * 180) / Math.PI);
-        const clampedPitch = Math.max(-45, Math.min(45, pitchDeg));
-
-        onUpdateFan({
-          rotation_deg_y: parseFloat(normalizedYaw.toFixed(1)),
-          tilt_deg_x: parseFloat(clampedPitch.toFixed(1))
-        });
-      } else {
-        onUpdateFan({
-          x_m: parseFloat(clampedX.toFixed(2)),
-          y_m: 0.0,
-          z_m: parseFloat(clampedZ.toFixed(2))
-        });
-      }
+      onUpdateFan({
+        x_m: parseFloat(clampedX.toFixed(2)),
+        y_m: 0.0,
+        z_m: parseFloat(clampedZ.toFixed(2))
+      });
     }
+  };
+
+  // 2. Rotation Handler (aims the fan head: yaw around Y, pitch around X)
+  const handleRotateChange = () => {
+    if (!fanHeadRef.current) return;
+    const rot = fanHeadRef.current.rotation;
+
+    const yawDeg = ((rot.y * 180) / Math.PI) % 360;
+    const normalizedYaw = yawDeg < 0 ? yawDeg + 360 : yawDeg;
+    const pitchDeg = ((rot.x * 180) / Math.PI);
+    const clampedPitch = Math.max(-45, Math.min(45, pitchDeg));
+
+    onUpdateFan({
+      rotation_deg_y: parseFloat(normalizedYaw.toFixed(1)),
+      tilt_deg_x: parseFloat(clampedPitch.toFixed(1))
+    });
   };
 
   const highlightColor = isSelected ? '#38bdf8' : (hovered ? '#60a5fa' : (isRunning ? '#0284c7' : '#64748b'));
@@ -143,15 +146,21 @@ function FanItem({
   return (
     <>
       <group
-        ref={fanGroupRef}
+        ref={fanBaseRef}
         position={transform.position}
         onClick={handleClick}
         onPointerOver={(e) => { e.stopPropagation(); setHovered(true); }}
         onPointerOut={() => setHovered(false)}
       >
-        {/* CASE A: Wall Exhaust Fan */}
+        {/* CASE A: Wall Exhaust Fan (Fixed wall aperture) */}
         {isWallExhaust ? (
-          <group rotation={[0, 0, 0]}>
+          <group
+            rotation={[
+              ((fan.tilt_deg_x || 0) * Math.PI) / 180,
+              ((fan.rotation_deg_y || 0) * Math.PI) / 180,
+              0
+            ]}
+          >
             {/* Circular Wall Shroud / Cowl */}
             <mesh castShadow receiveShadow>
               <cylinderGeometry args={[radius, radius * 1.05, 0.35, 24]} />
@@ -179,7 +188,7 @@ function FanItem({
               ))}
             </group>
 
-            {/* Analytical Airflow Cone projecting into the room */}
+            {/* Inward Suction Airflow Capture Envelope */}
             {showAirflowCones && isRunning && (
               <AirflowCone fan={fan} dimensions={dimensions} />
             )}
@@ -206,24 +215,24 @@ function FanItem({
             </Html>
           </group>
         ) : (
-          /* CASE B: Pedestal Man-Cooler Fan */
+          /* CASE B: Pedestal Man-Cooler Fan (Floor base + Articulated head) */
           <group>
-            {/* Heavy Cast-Iron Floor Base Plate */}
+            {/* Fixed Floor Base Assembly (Stays on ground) */}
             <mesh position={[0, 0.05, 0]} castShadow>
               <cylinderGeometry args={[0.42, 0.45, 0.1, 24]} />
               <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} />
               <Edges color="#475569" threshold={20} />
             </mesh>
 
-            {/* Vertical Steel Column */}
+            {/* Vertical Steel Stand Column */}
             <mesh position={[0, 0.8, 0]} castShadow>
               <cylinderGeometry args={[0.045, 0.045, 1.5, 16]} />
               <meshStandardMaterial color="#64748b" metalness={0.8} roughness={0.2} />
             </mesh>
 
-            {/* Directional Fan Head (Yaw & Pitch) */}
-            <group position={[0, 1.6, 0]} rotation={transform.rotation}>
-              {/* Fan Cage / Guard Rim */}
+            {/* Directional Fan Head (Separate transformation target for Rotation Gizmo) */}
+            <group ref={fanHeadRef} position={[0, 1.6, 0]} rotation={transform.rotation}>
+              {/* Fan Cage Rim */}
               <mesh castShadow>
                 <cylinderGeometry args={[radius, radius, 0.2, 24]} rotation={[Math.PI / 2, 0, 0]} />
                 <meshStandardMaterial
@@ -250,7 +259,7 @@ function FanItem({
                 ))}
               </group>
 
-              {/* Analytical Airflow Throw Cone projecting from fan face */}
+              {/* Forward Expanding Cooling Airflow Jet Cone */}
               {showAirflowCones && isRunning && (
                 <AirflowCone fan={fan} dimensions={dimensions} />
               )}
@@ -280,16 +289,28 @@ function FanItem({
         )}
       </group>
 
-      {/* 3. Interactive TransformControls Gizmo when Selected and Mode !== 'off' */}
-      {isSelected && gizmoMode !== 'off' && fanGroupRef.current && (
+      {/* 3. TransformControls Gizmo (Decoupled Targets: Base for Translate, Head for Rotate) */}
+      {isSelected && gizmoMode === 'translate' && fanBaseRef.current && (
         <TransformControls
-          object={fanGroupRef.current}
-          mode={gizmoMode === 'rotate' ? 'rotate' : 'translate'}
+          object={fanBaseRef.current}
+          mode="translate"
           showX={true}
-          showY={isWallExhaust || gizmoMode === 'rotate'}
-          showZ={!isWallExhaust && gizmoMode !== 'rotate'}
+          showY={isWallExhaust} // Wall fan moves on wall face (X, Y)
+          showZ={!isWallExhaust} // Pedestal fan moves on floor (X, Z)
           onDraggingChange={(e) => setIsGizmoDragging(e.value)}
-          onObjectChange={handleGizmoChange}
+          onObjectChange={handleTranslateChange}
+        />
+      )}
+
+      {isSelected && gizmoMode === 'rotate' && !isWallExhaust && fanHeadRef.current && (
+        <TransformControls
+          object={fanHeadRef.current}
+          mode="rotate"
+          showX={true} // Pitch
+          showY={true} // Yaw
+          showZ={false}
+          onDraggingChange={(e) => setIsGizmoDragging(e.value)}
+          onObjectChange={handleRotateChange}
         />
       )}
     </>

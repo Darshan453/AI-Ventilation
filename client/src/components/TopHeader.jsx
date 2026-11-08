@@ -1,14 +1,19 @@
 import React from 'react';
-import { Wind, Shield, Compass, Activity, CheckCircle2 } from 'lucide-react';
+import { Wind, Shield, Compass, Activity, CheckCircle2, GitCompare, RotateCcw, Eye } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 
 export default function TopHeader() {
   const factoryData = useAppStore((state) => state.factoryData);
   const activeScenario = useAppStore((state) => state.activeScenario);
+  const setIsDiffModalOpen = useAppStore((state) => state.setIsDiffModalOpen);
+  const showGhostBaseline = useAppStore((state) => state.showGhostBaseline);
+  const setShowGhostBaseline = useAppStore((state) => state.setShowGhostBaseline);
+  const resetAllToBaseline = useAppStore((state) => state.resetAllToBaseline);
 
   const zoneName = factoryData?.name || 'Pilot Zone Alpha';
   const dimensions = factoryData?.dimensions || { length_m: 24, width_m: 14, height_m: 6.5 };
   const evidenceType = factoryData?.evidence_type || 'Illustrative/demo';
+  const isCustomScenario = activeScenario !== 'baseline';
 
   return (
     <header className="header-container" style={{
@@ -49,14 +54,87 @@ export default function TopHeader() {
         </div>
       </div>
 
-      {/* Status Badges & Evidence Standard */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-        {/* Origin Standard */}
+      {/* Scenario Controls & Actions */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+        {/* Ghost Baseline Toggle (when scenario modified) */}
+        {isCustomScenario && (
+          <button
+            onClick={() => setShowGhostBaseline(!showGhostBaseline)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.25rem 0.55rem',
+              borderRadius: '4px',
+              fontSize: '0.7rem',
+              fontWeight: 600,
+              backgroundColor: showGhostBaseline ? '#0c2738' : '#1e293b',
+              color: showGhostBaseline ? '#38bdf8' : '#64748b',
+              border: `1px solid ${showGhostBaseline ? '#0284c7' : '#334155'}`,
+              cursor: 'pointer'
+            }}
+            title="Toggle ghost wireframes of original baseline fans"
+          >
+            <Eye size={13} />
+            <span>Ghost Baseline: {showGhostBaseline ? 'ON' : 'OFF'}</span>
+          </button>
+        )}
+
+        {/* Compare / Diff Button */}
+        <button
+          onClick={() => setIsDiffModalOpen(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            padding: '0.3rem 0.75rem',
+            borderRadius: '5px',
+            fontSize: '0.72rem',
+            fontWeight: 600,
+            backgroundColor: isCustomScenario ? '#0284c7' : '#1e293b',
+            color: isCustomScenario ? '#ffffff' : '#94a3b8',
+            border: `1px solid ${isCustomScenario ? '#38bdf8' : '#334155'}`,
+            boxShadow: isCustomScenario ? '0 0 10px rgba(2, 132, 199, 0.4)' : 'none',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <GitCompare size={14} />
+          <span>{isCustomScenario ? 'Compare Diff' : 'Scenario Diff'}</span>
+        </button>
+
+        {/* Reset All Button (when scenario modified) */}
+        {isCustomScenario && (
+          <button
+            onClick={resetAllToBaseline}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.25rem 0.55rem',
+              borderRadius: '4px',
+              fontSize: '0.7rem',
+              fontWeight: 600,
+              backgroundColor: '#1e293b',
+              color: '#f87171',
+              border: '1px solid #7f1d1d',
+              cursor: 'pointer'
+            }}
+            title="Revert all fan movements back to Approved Baseline"
+          >
+            <RotateCcw size={13} />
+            <span>Reset All</span>
+          </button>
+        )}
+
+        <div style={{ width: '1px', height: '20px', backgroundColor: '#1e293b', margin: '0 0.2rem' }} />
+
+        {/* Coordinate Origin Standard */}
         <div style={{
           display: 'inline-flex',
           alignItems: 'center',
           gap: '0.35rem',
-          padding: '0.2rem 0.6rem',
+          padding: '0.2rem 0.55rem',
           borderRadius: '4px',
           fontSize: '0.7rem',
           fontWeight: 600,
@@ -65,7 +143,7 @@ export default function TopHeader() {
           border: '1px solid #334155'
         }}>
           <Compass size={13} color="#38bdf8" />
-          <span>NW Origin (+X East, +Y Up, +Z South)</span>
+          <span>NW Origin</span>
         </div>
 
         {/* Evidence Badge (Must reflect source JSON strictly) */}
@@ -73,7 +151,7 @@ export default function TopHeader() {
           display: 'inline-flex',
           alignItems: 'center',
           gap: '0.35rem',
-          padding: '0.2rem 0.6rem',
+          padding: '0.2rem 0.55rem',
           borderRadius: '4px',
           fontSize: '0.7rem',
           fontWeight: 600,
@@ -90,16 +168,18 @@ export default function TopHeader() {
           display: 'inline-flex',
           alignItems: 'center',
           gap: '0.35rem',
-          padding: '0.2rem 0.6rem',
+          padding: '0.2rem 0.55rem',
           borderRadius: '4px',
           fontSize: '0.7rem',
           fontWeight: 600,
-          backgroundColor: '#064e3b',
-          color: '#34d399',
-          border: '1px solid #065f46'
+          backgroundColor: isCustomScenario ? '#0c2738' : '#064e3b',
+          color: isCustomScenario ? '#38bdf8' : '#34d399',
+          border: `1px solid ${isCustomScenario ? '#0284c7' : '#065f46'}`
         }}>
           <Activity size={13} />
-          <span style={{ textTransform: 'capitalize' }}>Scenario: {activeScenario}</span>
+          <span style={{ textTransform: 'capitalize' }}>
+            {isCustomScenario ? 'Scenario: Custom Sandbox' : 'Scenario: Baseline'}
+          </span>
         </div>
       </div>
     </header>

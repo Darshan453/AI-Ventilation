@@ -1,26 +1,32 @@
 import React from 'react';
-import {
-  Info,
-  Layers,
-  Maximize2,
-  Zap,
-  Wind,
-  Thermometer,
-  MousePointer,
-  Move3d,
-  Compass,
-  CheckCircle2,
-  XCircle,
-  Cpu,
-  Activity,
-  Box,
-  Users,
-  RotateCw,
-  Power,
-  RotateCcw
+import { 
+  Info, 
+  Layers, 
+  Maximize2, 
+  Zap, 
+  Wind, 
+  Thermometer, 
+  MousePointer, 
+  Move3d, 
+  Compass, 
+  CheckCircle2, 
+  XCircle, 
+  Cpu, 
+  Activity, 
+  Box, 
+  Users, 
+  RotateCw, 
+  Power, 
+  RotateCcw,
+  Lock
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
-import { calculateDischargeVelocity, calculateThrowDistance, TERMINAL_VELOCITY_MS } from '../utils/airflowThrow';
+import { 
+  calculateDischargeVelocity, 
+  calculateThrowDistance, 
+  getAirflowConeGeometry, 
+  TERMINAL_VELOCITY_MS 
+} from '../utils/airflowThrow';
 
 export default function RightPanel() {
   const factoryData = useAppStore((state) => state.factoryData);
@@ -46,10 +52,10 @@ export default function RightPanel() {
 
   const isFanSelected = selectedObject?.objectCategory === 'Ventilation Fan Equipment';
   const activeFan = isFanSelected ? fans.find((f) => f.id === selectedObject.id) : null;
+  const isWallExhaust = activeFan?.type === 'wall_exhaust';
 
-  // Analytical Jet Throw Calculations for selected fan
-  const fanV0 = activeFan ? calculateDischargeVelocity(activeFan.rated_airflow_cfm, activeFan.diameter_m) : 0;
-  const fanThrow = activeFan ? calculateThrowDistance(activeFan.rated_airflow_cfm, activeFan.diameter_m, TERMINAL_VELOCITY_MS) : 0;
+  // Analytical Jet Throw / Suction Calculations (Fixes Issue 5 & 6)
+  const coneParams = activeFan ? getAirflowConeGeometry(activeFan, dimensions) : null;
 
   // Helper to select an entity from the quick list
   const handleSelectEquipment = (eq) => {
@@ -225,28 +231,48 @@ export default function RightPanel() {
             }}>
               <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#38bdf8', fontWeight: 700, marginBottom: '0.4rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}><Move3d size={12} /> Fan 3D Manipulation</span>
-                <span style={{ color: activeFan.status === 'running' ? '#10b981' : '#f87171', fontWeight: 700 }}>
+                <span style={{
+                  color: activeFan.status === 'running' ? '#10b981' : (activeFan.status === 'off' ? '#94a3b8' : '#f59e0b'),
+                  fontWeight: 700
+                }}>
                   ● {activeFan.status.toUpperCase()}
                 </span>
               </div>
 
               {/* Transform Gizmo Mode Selector */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.25rem', marginBottom: '0.5rem' }}>
+                {/* 1. Move (Translate) */}
                 <button
                   onClick={() => setGizmoMode(gizmoMode === 'translate' ? 'off' : 'translate')}
                   style={gizmoBtnStyle(gizmoMode === 'translate')}
+                  title="Move fan along floor plane (pedestal) or wall face (wall fan)"
                 >
                   <Move3d size={11} /> Move
                 </button>
-                <button
-                  onClick={() => setGizmoMode(gizmoMode === 'rotate' ? 'off' : 'rotate')}
-                  style={gizmoBtnStyle(gizmoMode === 'rotate')}
-                >
-                  <RotateCw size={11} /> Aim
-                </button>
+
+                {/* 2. Aim (Rotate) - Disabled for fixed wall exhaust fans (Fixes Issue 4) */}
+                {isWallExhaust ? (
+                  <button
+                    disabled
+                    style={{ ...gizmoBtnStyle(false), opacity: 0.45, cursor: 'not-allowed' }}
+                    title="Wall-mounted exhaust fans are fixed into the wall aperture and cannot be aimed."
+                  >
+                    <Lock size={10} /> Fixed
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => setGizmoMode(gizmoMode === 'rotate' ? 'off' : 'rotate')}
+                    style={gizmoBtnStyle(gizmoMode === 'rotate')}
+                    title="Aim fan head (Yaw and Pitch rotation)"
+                  >
+                    <RotateCw size={11} /> Aim
+                  </button>
+                )}
+
+                {/* 3. Power ON/OFF Toggle - Strictly uses 'running' and 'off' (Fixes Issue 1) */}
                 <button
                   onClick={() => {
-                    const newStatus = activeFan.status === 'running' ? 'stopped' : 'running';
+                    const newStatus = activeFan.status === 'running' ? 'off' : 'running';
                     updateFan(activeFan.id, { status: newStatus });
                   }}
                   style={{
@@ -254,68 +280,100 @@ export default function RightPanel() {
                     borderColor: activeFan.status === 'running' ? '#10b981' : '#334155',
                     color: activeFan.status === 'running' ? '#34d399' : '#94a3b8'
                   }}
+                  title="Toggle Fan Operating Status (running / off)"
                 >
                   <Power size={11} /> {activeFan.status === 'running' ? 'ON' : 'OFF'}
                 </button>
               </div>
 
-              {/* Sliders for Yaw & Pitch */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginBottom: '0.5rem' }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.15rem' }}>
-                    <span>Yaw Angle (Rotation)</span>
-                    <span style={{ color: '#38bdf8', fontFamily: 'monospace' }}>{Math.round(activeFan.rotation_deg_y)}°</span>
+              {/* Aiming Sliders (Pedestal Fan Only - Fixes Issue 4) */}
+              {!isWallExhaust ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginBottom: '0.5rem' }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.15rem' }}>
+                      <span>Yaw Angle (Heading)</span>
+                      <span style={{ color: '#38bdf8', fontFamily: 'monospace' }}>{Math.round(activeFan.rotation_deg_y)}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="360"
+                      step="1"
+                      value={activeFan.rotation_deg_y}
+                      onChange={(e) => updateFan(activeFan.id, { rotation_deg_y: parseFloat(e.target.value) })}
+                      style={{ width: '100%', accentColor: '#0284c7', height: '4px' }}
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="360"
-                    step="1"
-                    value={activeFan.rotation_deg_y}
-                    onChange={(e) => updateFan(activeFan.id, { rotation_deg_y: parseFloat(e.target.value) })}
-                    style={{ width: '100%', accentColor: '#0284c7', height: '4px' }}
-                  />
-                </div>
 
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.15rem' }}>
-                    <span>Pitch Angle (Tilt)</span>
-                    <span style={{ color: '#38bdf8', fontFamily: 'monospace' }}>{Math.round(activeFan.tilt_deg_x)}°</span>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94a3b8', marginBottom: '0.15rem' }}>
+                      <span>Pitch Angle (Down / Up)</span>
+                      <span style={{ color: '#38bdf8', fontFamily: 'monospace' }}>{Math.round(activeFan.tilt_deg_x)}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="-45"
+                      max="45"
+                      step="1"
+                      value={activeFan.tilt_deg_x}
+                      onChange={(e) => updateFan(activeFan.id, { tilt_deg_x: parseFloat(e.target.value) })}
+                      style={{ width: '100%', accentColor: '#0284c7', height: '4px' }}
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min="-45"
-                    max="45"
-                    step="1"
-                    value={activeFan.tilt_deg_x}
-                    onChange={(e) => updateFan(activeFan.id, { tilt_deg_x: parseFloat(e.target.value) })}
-                    style={{ width: '100%', accentColor: '#0284c7', height: '4px' }}
-                  />
                 </div>
-              </div>
+              ) : (
+                <div style={{ fontSize: '0.62rem', color: '#64748b', fontStyle: 'italic', marginBottom: '0.4rem', padding: '0.25rem', backgroundColor: '#0f172a', borderRadius: '4px' }}>
+                  Wall exhaust orientation fixed through North wall aperture (0° Yaw, 0° Pitch).
+                </div>
+              )}
 
-              {/* Analytical Jet Throw Readout (ASHRAE Math) */}
-              <div style={{
-                backgroundColor: '#0f172a',
-                borderRadius: '4px',
-                padding: '0.4rem',
-                border: '1px solid #1e293b',
-                fontSize: '0.65rem'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
-                  <span style={{ color: '#94a3b8' }}>Discharge Velocity (v₀):</span>
-                  <span style={{ fontWeight: 700, color: '#38bdf8', fontFamily: 'monospace' }}>{fanV0.toFixed(2)} m/s</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
-                  <span style={{ color: '#94a3b8' }}>Terminal Reach (to 0.5 m/s):</span>
-                  <span style={{ fontWeight: 700, color: '#10b981', fontFamily: 'monospace' }}>{fanThrow.toFixed(1)} m</span>
-                </div>
-                <div style={{ fontSize: '0.58rem', color: '#f59e0b', marginTop: '0.25rem' }}>
-                  [Calculated: ASHRAE Jet Decay Model - Not CFD]
-                </div>
-              </div>
+              {/* Separate Calculated Throw vs Room Boundary Reach (Fixes Issue 5 & 6) */}
+              {coneParams && (
+                <div style={{
+                  backgroundColor: '#0f172a',
+                  borderRadius: '4px',
+                  padding: '0.45rem',
+                  border: '1px solid #1e293b',
+                  fontSize: '0.65rem'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                    <span style={{ color: '#94a3b8' }}>Discharge Velocity (v₀):</span>
+                    <span style={{ fontWeight: 700, color: '#38bdf8', fontFamily: 'monospace' }}>{coneParams.dischargeVelocityMs} m/s</span>
+                  </div>
 
-              {/* Reset to Baseline Button */}
+                  {!coneParams.isExhaust ? (
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                        <span style={{ color: '#94a3b8' }}>Theoretical Free Throw:</span>
+                        <span style={{ fontWeight: 700, color: '#94a3b8', fontFamily: 'monospace' }}>{coneParams.theoreticalThrowM} m</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                        <span style={{ color: '#94a3b8' }}>Boundary-Clipped Reach:</span>
+                        <span style={{ fontWeight: 700, color: '#10b981', fontFamily: 'monospace' }}>{coneParams.roomBoundaryClippedM} m</span>
+                      </div>
+                      <div style={{ fontSize: '0.58rem', color: '#f59e0b', marginTop: '0.2rem' }}>
+                        {coneParams.boundaryNote}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                        <span style={{ color: '#94a3b8' }}>Exhaust Inflow Depth:</span>
+                        <span style={{ fontWeight: 700, color: '#38bdf8', fontFamily: 'monospace' }}>{coneParams.coneLengthM} m</span>
+                      </div>
+                      <div style={{ fontSize: '0.58rem', color: '#38bdf8', marginTop: '0.2rem' }}>
+                        {coneParams.boundaryNote}
+                      </div>
+                    </>
+                  )}
+
+                  <div style={{ fontSize: '0.55rem', color: '#64748b', marginTop: '0.25rem', borderTop: '1px solid #1e293b', paddingTop: '0.2rem' }}>
+                    {coneParams.evidenceBadge}
+                  </div>
+                </div>
+              )}
+
+              {/* Reset to Baseline Button (Fixes Issue 7) */}
               <button
                 onClick={() => resetFanToBaseline(activeFan.id)}
                 style={{
@@ -325,14 +383,17 @@ export default function RightPanel() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '0.35rem',
-                  padding: '0.3rem',
+                  padding: '0.35rem',
                   borderRadius: '4px',
                   backgroundColor: '#1e293b',
                   border: '1px solid #334155',
                   color: '#cbd5e1',
                   fontSize: '0.65rem',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  transition: 'all 0.15s ease'
                 }}
+                title="Restore this fan to initial approved baseline position and state"
               >
                 <RotateCcw size={11} /> Reset Fan to Baseline
               </button>
