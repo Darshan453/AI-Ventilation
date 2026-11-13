@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+__pycache__/
+*.pyc
+backend/data/
+backend/storage/
+backend/.env
+.env.local
+*.log
