@@ -14,6 +14,7 @@ export default function Hud({
   synthesis,
   visionModel,
   onBack,
+  onAlign,
 }: {
   scene: SceneGraph;
   projectName: string;
@@ -21,12 +22,24 @@ export default function Hud({
   synthesis: string;
   visionModel: string;
   onBack: () => void;
+  onAlign: () => void;
 }) {
   const locked = useProjectStore((s) => s.locked);
   const pointerMode = useProjectStore((s) => s.pointerMode);
   const showCeiling = useProjectStore((s) => s.showCeiling);
   const toggleCeiling = useProjectStore((s) => s.toggleCeiling);
   const respawn = useProjectStore((s) => s.respawn);
+  const activeZoneId = useProjectStore((s) => s.activeZone);
+  const vent = useProjectStore((s) => s.vent);
+  const setVentPanel = useProjectStore((s) => s.setVentPanel);
+  const showFlow = useProjectStore((s) => s.showFlow);
+  const toggleFlow = useProjectStore((s) => s.toggleFlow);
+  const flowMode = useProjectStore((s) => s.flowMode);
+  const toggleFlowMode = useProjectStore((s) => s.toggleFlowMode);
+  const placing = useProjectStore((s) => s.placing);
+  const setPlacing = useProjectStore((s) => s.setPlacing);
+  const placedCount = useProjectStore((s) => s.placedObstacles.length);
+  const clearObstacles = useProjectStore((s) => s.clearObstacles);
   const [embedded, setEmbedded] = useState(false);
 
   useEffect(() => {
@@ -34,7 +47,14 @@ export default function Hud({
   }, []);
 
   const worldModel = scene.meta?.world_model as WorldModelInfo | undefined;
-  const splatMode = Boolean(worldModel?.splat_url);
+  const zoneTwins = worldModel?.zones ?? [];
+  const zoneMode = zoneTwins.length > 0;
+  const activeZone = zoneTwins.find((z) => z.id === activeZoneId) ?? null;
+  const activeIndex = Math.max(0, zoneTwins.findIndex((z) => z.id === activeZoneId));
+  const pinned = zoneTwins.filter((z) => z.align?.saved_at).length;
+  const splatMode = zoneMode
+    ? Boolean(activeZone?.splat_url && activeZone?.align)
+    : Boolean(worldModel?.splat_url);
   const stats = scene.stats;
   const cells: Array<[string, number | string]> = [
     ["ZONES", stats.zones],
@@ -62,12 +82,21 @@ export default function Hud({
         </div>
         <div className="hidden items-center gap-2 sm:flex">
           <span className="chip chip-amber">
-            {splatMode
-              ? "ATLAS · gaussian splat"
-              : worldModel?.provider === "atlas"
-                ? "ATLAS · posed"
-                : "AI reconstructed"}
+            {zoneMode
+              ? splatMode
+                ? `ATLAS · ${activeZone?.name ?? "zone"} splat`
+                : `ZONE ${activeIndex + 1}/${zoneTwins.length} · ${activeZone?.name ?? "unset"}`
+              : splatMode
+                ? "ATLAS · gaussian splat"
+                : worldModel?.provider === "atlas"
+                  ? "ATLAS · posed"
+                  : "AI reconstructed"}
           </span>
+          {zoneMode && (
+            <span className="chip" title="Zones pinned to the floor plan">
+              {pinned}/{zoneTwins.length} pinned
+            </span>
+          )}
           {worldModel?.provider && worldModel.provider !== "atlas" && (
             <span className="chip">{worldModel.provider}</span>
           )}
@@ -101,7 +130,7 @@ export default function Hud({
       )}
 
       {/* enter walkthrough prompt */}
-      {!locked && (
+      {!locked && !placing && (
         <div className="absolute inset-0 flex items-center justify-center">
           <button
             className="panel pointer-events-auto flex flex-col items-center gap-2 px-6 py-4 text-center backdrop-blur transition-colors hover:border-[rgba(245,165,36,0.45)]"
@@ -115,6 +144,19 @@ export default function Hud({
               <span className={KEYCAP}>Shift</span> sprint · <span className={KEYCAP}>Esc</span> release
             </div>
           </button>
+        </div>
+      )}
+
+      {placing && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
+          <div className="panel border-[rgba(245,165,36,0.4)] px-4 py-2 text-center">
+            <div className="mono text-[9px] uppercase tracking-[0.16em] text-[var(--amber)]">
+              placing obstacle
+            </div>
+            <div className="mono mt-1 text-[10px] text-[var(--muted)]">
+              click the floor to drop a rack · airflow re-solves instantly
+            </div>
+          </div>
         </div>
       )}
 
@@ -140,11 +182,43 @@ export default function Hud({
               CEILING {showCeiling ? "ON" : "OFF"}
             </button>
             <button
-              className="btn btn-amber h-8 px-3 text-[11px] mono"
-              disabled
-              title="Ventilation planning, airflow simulation and scenario comparison arrive in Phase 2."
+              className={`btn h-8 px-3 text-[11px] mono ${showFlow ? "" : "btn-ghost"}`}
+              onClick={toggleFlow}
+              title="Modelled airflow at the work zone"
             >
-              VENT ANALYTICS · PHASE 2
+              AIRFLOW {showFlow ? "ON" : "OFF"}
+            </button>
+            <button
+              className={`btn h-8 px-3 text-[11px] mono ${flowMode === "streamlines" ? "btn-amber" : ""}`}
+              onClick={toggleFlowMode}
+              title="Switch between streamlines and moving particles"
+            >
+              {flowMode === "streamlines" ? "FLOW · LINES" : "FLOW · DOTS"}
+            </button>
+            <button
+              className={`btn h-8 px-3 text-[11px] mono ${placing ? "btn-amber" : ""}`}
+              onClick={() => setPlacing(!placing)}
+              title="Drop a rack on the floor; the flow re-routes around it"
+            >
+              {placing ? "PLACING…" : "PLACE RACK"}
+            </button>
+            {placedCount > 0 && (
+              <button className="btn btn-ghost h-8 px-3 text-[11px] mono" onClick={clearObstacles}>
+                CLEAR ×{placedCount}
+              </button>
+            )}
+            {zoneMode && (
+              <button className="btn btn-amber h-8 px-3 text-[11px] mono" onClick={onAlign}>
+                PLAN ALIGN
+              </button>
+            )}
+            <button
+              className="btn btn-amber h-8 px-3 text-[11px] mono"
+              onClick={() => setVentPanel(true)}
+              disabled={!vent}
+              title={vent ? "Baseline vs proposed extraction report" : "Build the twin first"}
+            >
+              VENT REPORT
             </button>
           </div>
         </div>
@@ -152,7 +226,11 @@ export default function Hud({
           <span>
             {scene.meta?.facility ? String(scene.meta.facility) : "digital twin"} · ceiling{" "}
             {scene.ceiling_height.toFixed(1)} m · footprint {scene.footprint.length}-pt
-            {splatMode ? " · splat world" : ""}
+            {zoneMode
+              ? ` · zone ${activeIndex + 1}/${zoneTwins.length}${splatMode ? " · splat world" : " · procedural"}`
+              : splatMode
+                ? " · splat world"
+                : ""}
           </span>
           <span>
             {locked

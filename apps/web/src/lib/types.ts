@@ -14,13 +14,27 @@ export interface Project {
   stats?: SceneStats | null;
 }
 
+export interface VideoZoneCut {
+  name: string;
+  start_s: number;
+  end_s: number;
+  zone_id: string;
+  frames: number;
+}
+
 export interface Asset {
   id: string;
-  kind: "floorplan" | "photo";
+  kind: "floorplan" | "photo" | "video";
   filename: string;
   url: string;
   mime: string;
   area_label?: string;
+  zone_id?: string;
+  video_id?: string;
+  duration_s?: number;
+  poster_url?: string;
+  zones?: VideoZoneCut[];
+  probe_error?: string;
 }
 
 export interface WorldOpening {
@@ -75,6 +89,39 @@ export interface WalkBounds {
   maxZ: number;
 }
 
+export interface ZoneAlign {
+  x: number;
+  z: number;
+  y?: number;
+  rot_y: number;
+  scale: number;
+  saved_at?: number;
+}
+
+export interface ZoneTwin {
+  id: string;
+  name: string;
+  splat_url?: string | null;
+  spawn?: { position: Vec3; yaw: number } | null;
+  track?: Vec2[] | null;
+  bounds?: WalkBounds | null;
+  walk_radius?: number;
+  photo_count?: number;
+  frames?: number | null;
+  align?: ZoneAlign | null;
+  gated?: boolean;
+  note?: string | null;
+  error?: string;
+}
+
+export interface ZonePortal {
+  a_zone: string;
+  b_zone: string;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
 export interface WorldModelInfo {
   provider: string;
   status?: string;
@@ -82,8 +129,11 @@ export interface WorldModelInfo {
   splat_bytes?: number;
   frames?: number;
   bounds?: WalkBounds;
-  note?: string;
+  note?: string | null;
   error?: string;
+  zones?: ZoneTwin[] | null;
+  portals?: ZonePortal[] | null;
+  gated_zones?: number;
 }
 
 export interface SceneStats {
@@ -136,4 +186,122 @@ export interface Health {
   gemini_model: string;
   openai_model: string;
   world_model_provider: string;
+}
+
+// ---------- Ventilation analytics (modelled MVP) ----------
+
+export interface VentReading {
+  temp_c: number;
+  airspeed_ms: number;
+  pm25: number;
+  co2: number;
+  exposure: number;
+}
+
+export interface VentSensor {
+  id: string;
+  name: string;
+  zone: string;
+  position: Vec3;
+  baseline: VentReading;
+  post: VentReading;
+  reduction: number;
+}
+
+export interface VentHotspot {
+  rank: number;
+  sensor: string;
+  label: string;
+  zone: string;
+  position: Vec2;
+  exposure: number;
+  pm25: number;
+  temp_c: number;
+}
+
+export interface VentFlow {
+  nx: number;
+  nz: number;
+  min_x: number;
+  max_x: number;
+  min_z: number;
+  max_z: number;
+  u: number[][];
+  w: number[][];
+}
+
+export interface VentRoom {
+  id: string;
+  name: string;
+  kind: string | null;
+  area_m2: number;
+  volume_m3: number;
+  sensors: number;
+  ach_baseline: number;
+  ach_post: number;
+  fans: number;
+  baseline: {
+    avg_temp_c: number;
+    avg_pm25: number;
+    avg_co2: number;
+    avg_airspeed_ms: number;
+    exposure_index: number;
+  } | null;
+  post: {
+    avg_temp_c: number;
+    avg_pm25: number;
+    avg_co2: number;
+    avg_airspeed_ms: number;
+    exposure_index: number;
+  } | null;
+  exposure_cut_pct: number | null;
+  worst: { sensor: string; label: string; exposure: number } | null;
+}
+
+export interface VentReport {
+  modelled: boolean;
+  project_id: string;
+  updated_at: number;
+  room: {
+    area_m2: number;
+    volume_m3: number;
+    ach_baseline: number;
+    ach_post: number;
+  };
+  sensors: VentSensor[];
+  rooms: VentRoom[];
+  hotspots: VentHotspot[];
+  baseline: {
+    avg_temp_c: number;
+    avg_pm25: number;
+    avg_co2: number;
+    avg_airspeed_ms: number;
+    exposure_index: number;
+  };
+  post: {
+    avg_temp_c: number;
+    avg_pm25: number;
+    avg_co2: number;
+    avg_airspeed_ms: number;
+    exposure_index: number;
+  };
+  energy: {
+    fans_baseline: number;
+    fans_proposed: number;
+    fan_kw: number;
+    hours_year: number;
+    kwh_year_baseline: number;
+    kwh_year_post: number;
+    delta_pct: number;
+    note: string;
+  };
+  pilot: {
+    name: string;
+    exposure_cut_pct: number;
+    pm_cut_pct: number;
+    ach_gain_pct: number;
+    temp_drop_c: number;
+  };
+  flow: VentFlow;
+  assumptions: string[];
 }

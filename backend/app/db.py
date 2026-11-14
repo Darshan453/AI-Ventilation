@@ -108,6 +108,13 @@ def get_resource(rid: str) -> dict | None:
     return json.loads(row["data"]) if row else None
 
 
+def delete_resource(rid: str) -> None:
+    with _lock:
+        conn = _connect()
+        conn.execute("DELETE FROM resources WHERE id = ?", (rid,))
+        conn.commit()
+
+
 def list_resources(resource_type: str, project_id: str | None = None) -> list[dict]:
     with _lock:
         conn = _connect()

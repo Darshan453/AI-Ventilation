@@ -279,9 +279,13 @@ class AtlasWorldModel:
         project: dict[str, Any],
         photos: list[dict[str, Any]],
         on_stage: ProgressFn | None = None,
+        *,
+        key: str | None = None,
+        allow_splat: bool | None = None,
     ) -> dict[str, Any]:
         if not self.key:
             raise WorldModelUnavailable("WORLD_LABS_API_KEY is not configured")
+        splat_allowed = config.ATLAS_AUTO_SPLATS if allow_splat is None else allow_splat
         frames = [p for p in photos if Path(str(p.get("path", ""))).suffix.lower() in IMAGE_EXTS]
         if len(frames) < 2:
             raise WorldModelUnavailable(
@@ -294,6 +298,7 @@ class AtlasWorldModel:
                 await on_stage(message, extra)
 
         project_id = str(project["id"])
+        stem = f"{project_id}-{key}" if key else project_id
         operations: dict[str, str] = {}
         started = time.monotonic()
 
@@ -326,7 +331,7 @@ class AtlasWorldModel:
                     "refinePoses": config.ATLAS_REFINE_POSES,
                     "canonicalizeToFirstFrame": False,
                 },
-                idempotency=f"pose-{project_id}-{int(started)}",
+                idempotency=f"pose-{stem}-{int(started)}",
                 timeout=300,
             )
             pose_op_id = str(pose_op.get("id") or "")
@@ -363,6 +368,23 @@ class AtlasWorldModel:
 
             if poses:
                 spawn = {"position": poses[0][0], "yaw": poses[0][1]}
+                # The opening frame often looks sideways at shelving. When the
+                # walk is long, face down it instead so the twin opens on the
+                # space you can actually explore.
+                if len(positions) >= 2:
+                    far = max(
+                        positions[1:],
+                        key=lambda p: math.hypot(
+                            p[0] - positions[0][0], p[2] - positions[0][2]
+                        ),
+                    )
+                    dx = far[0] - positions[0][0]
+                    dz = far[2] - positions[0][2]
+                    if math.hypot(dx, dz) >= 3.0:
+                        aim = math.atan2(-dx, -dz)
+                        turn = (aim - spawn["yaw"] + math.pi) % (2 * math.pi) - math.pi
+                        if abs(turn) > math.radians(20):
+                            spawn["yaw"] = aim
             else:
                 spawn = {"position": [0.0, 1.65, 0.0], "yaw": 0.0}
 
@@ -396,10 +418,12 @@ class AtlasWorldModel:
                     "floor for a room-scale twin."
                 )
 
-            if not config.ATLAS_AUTO_SPLATS:
+            result["key"] = key
+            result["allow_splat"] = splat_allowed
+            if not splat_allowed:
                 result["note"] = (
-                    "Pose stage complete. Splat reconstruction is disabled "
-                    "(ATLAS_AUTO_SPLATS=false)."
+                    "Pose stage complete. Splat reconstruction is gated "
+                    "(ATLAS_AUTO_SPLATS=false or zone budget exhausted)."
                 )
                 return result
 
@@ -432,7 +456,7 @@ class AtlasWorldModel:
                     "enhancePrompt": True,
                     "refine": config.ATLAS_SPLAT_REFINE,
                 },
-                idempotency=f"splats-{project_id}-{int(started)}",
+                idempotency=f"splats-{stem}-{int(started)}",
                 timeout=300,
             )
             splat_op_id = str(splat_op.get("id") or "")
@@ -454,7 +478,7 @@ class AtlasWorldModel:
             entry = max(entries, key=lambda e: int(e.get("_count") or 0))
             asset_id = str(entry.get("assetId") or "")
             url = str(entry.get("url") or "")
-            dest = config.WORLDS_DIR / f"{project_id}.spz"
+            dest = config.WORLDS_DIR / f"{stem}.spz"
             size = await self._download(client, asset_id, url, dest)
             result.update(
                 {
@@ -466,7 +490,7 @@ class AtlasWorldModel:
                     "elapsed_s": round(time.monotonic() - started, 1),
                 }
             )
-            meta_path = config.WORLDS_DIR / f"{project_id}.json"
+            meta_path = config.WORLDS_DIR / f"{stem}.json"
             meta_path.write_text(
                 json.dumps(
                     {
@@ -494,6 +518,9 @@ class ProceduralWorldModel:
         project: dict[str, Any],
         photos: list[dict[str, Any]],
         on_stage: ProgressFn | None = None,
+        *,
+        key: str | None = None,
+        allow_splat: bool | None = None,
     ) -> dict[str, Any]:
         if on_stage:
             await on_stage("Building procedural twin from the fused scene graph", None)
@@ -502,6 +529,8 @@ class ProceduralWorldModel:
             "status": "ready",
             "note": "Procedural geometry from the reconstructed scene graph.",
             "photo_count": len(photos),
+            "key": key,
+            "allow_splat": False,
         }
 
 

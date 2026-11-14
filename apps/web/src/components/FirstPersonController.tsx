@@ -70,12 +70,16 @@ export default function FirstPersonController({
   bounds,
   track,
   trackRadius = 1,
+  walkSpeed = 3.8,
+  sprintSpeed = 7.5,
 }: {
   spawn: { position: [number, number, number]; yaw: number };
   colliders: Segment[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   track?: Array<[number, number]>;
   trackRadius?: number;
+  walkSpeed?: number;
+  sprintSpeed?: number;
 }) {
   const { camera, gl } = useThree();
   const setLocked = useProjectStore((s) => s.setLocked);
@@ -147,6 +151,7 @@ export default function FirstPersonController({
     };
 
     const onClick = () => {
+      if (useProjectStore.getState().placing) return;
       if (!activeRef.current) activate();
     };
     const onLockChange = () => {
@@ -240,7 +245,7 @@ export default function FirstPersonController({
       (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
     if (!forward && !strafe) return;
 
-    const speed = k.has("ShiftLeft") || k.has("ShiftRight") ? 7.5 : 3.8;
+    const speed = k.has("ShiftLeft") || k.has("ShiftRight") ? sprintSpeed : walkSpeed;
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
     let vx = -sin * forward + cos * strafe;
