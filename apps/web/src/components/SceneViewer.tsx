@@ -43,6 +43,8 @@ export default function SceneViewer({ scene }: { scene: SceneGraph }) {
   const splatUrl = typeof worldModel?.splat_url === "string" ? worldModel.splat_url : undefined;
   const walkBounds =
     (scene.meta?.walk_bounds as WalkBounds | undefined) ?? geometry.bounds;
+  const walkTrack = scene.meta?.walk_track as Array<[number, number]> | undefined;
+  const walkRadius = (scene.meta?.walk_radius as number | undefined) ?? 1;
 
   if (splatUrl) {
     return (
@@ -50,7 +52,7 @@ export default function SceneViewer({ scene }: { scene: SceneGraph }) {
         <Canvas
           dpr={[1, 1.75]}
           gl={{ antialias: false }}
-          camera={{ fov: 72, near: 0.08, far: 500 }}
+          camera={{ fov: 68, near: 0.08, far: 500 }}
         >
           <color attach="background" args={["#080c11"]} />
           <SplatWorld url={splatUrl} />
@@ -58,6 +60,8 @@ export default function SceneViewer({ scene }: { scene: SceneGraph }) {
             spawn={scene.spawn}
             colliders={NO_COLLIDERS}
             bounds={walkBounds}
+            track={walkTrack}
+            trackRadius={walkRadius}
           />
         </Canvas>
         <SplatStatusBadge />

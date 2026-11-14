@@ -35,14 +35,47 @@ function resolveCollisions(pos: THREE.Vector3, colliders: Segment[], radius: num
   }
 }
 
+function clampToTrack(pos: THREE.Vector3, track: Array<[number, number]>, radius: number) {
+  let bestDist = Infinity;
+  let cx = pos.x;
+  let cz = pos.z;
+  for (let i = 0; i < track.length - 1; i++) {
+    const [ax, az] = track[i];
+    const [bx, bz] = track[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    let t = len2 > 0 ? ((pos.x - ax) * dx + (pos.z - az) * dz) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + dx * t;
+    const pz = az + dz * t;
+    const dist = Math.hypot(pos.x - px, pos.z - pz);
+    if (dist < bestDist) {
+      bestDist = dist;
+      cx = px;
+      cz = pz;
+    }
+  }
+  if (bestDist <= radius) return;
+  const ox = pos.x - cx;
+  const oz = pos.z - cz;
+  const scale = radius / (bestDist || 1);
+  pos.x = cx + ox * scale;
+  pos.z = cz + oz * scale;
+}
+
 export default function FirstPersonController({
   spawn,
   colliders,
   bounds,
+  track,
+  trackRadius = 1,
 }: {
   spawn: { position: [number, number, number]; yaw: number };
   colliders: Segment[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  track?: Array<[number, number]>;
+  trackRadius?: number;
 }) {
   const { camera, gl } = useThree();
   const setLocked = useProjectStore((s) => s.setLocked);
@@ -60,6 +93,8 @@ export default function FirstPersonController({
   collidersRef.current = colliders;
   const boundsRef = useRef(bounds);
   boundsRef.current = bounds;
+  const trackRef = useRef(track);
+  trackRef.current = track;
 
   useEffect(() => {
     camera.rotation.order = "YXZ";
@@ -224,6 +259,8 @@ export default function FirstPersonController({
     const b = boundsRef.current;
     target.x = THREE.MathUtils.clamp(target.x, b.minX, b.maxX);
     target.z = THREE.MathUtils.clamp(target.z, b.minZ, b.maxZ);
+    const t = trackRef.current;
+    if (t && t.length > 1) clampToTrack(target, t, trackRadius);
 
     camera.position.x = target.x;
     camera.position.z = target.z;

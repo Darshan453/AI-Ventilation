@@ -128,6 +128,9 @@ async def run_pipeline(project: dict, run_id: str) -> None:
                 graph.spawn.position = wm["spawn"]["position"]
                 graph.spawn.yaw = wm["spawn"]["yaw"]
                 graph.meta["walk_bounds"] = wm["bounds"]
+                if wm.get("track"):
+                    graph.meta["walk_track"] = wm["track"]
+                    graph.meta["walk_radius"] = wm.get("walk_radius", 1.0)
             await _emit(pid, run_id, "stage", {
                 "stage": "world", "status": "completed",
                 "message": (

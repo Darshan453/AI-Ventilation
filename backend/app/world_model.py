@@ -365,12 +365,22 @@ class AtlasWorldModel:
                 spawn = {"position": poses[0][0], "yaw": poses[0][1]}
             else:
                 spawn = {"position": [0.0, 1.65, 0.0], "yaw": 0.0}
+
+            # A splat only exists where a camera actually went. The AABB above
+            # lets a straight walk leave a curved track, so also publish the
+            # track itself for the viewer to clamp against.
+            track = [
+                [round(p[0], 2), round(p[2], 2)]
+                for p in positions
+            ]
             result: dict[str, Any] = {
                 "provider": self.provider,
                 "status": "posed",
                 "frames": len(posed_frames),
                 "spawn": spawn,
                 "bounds": bounds,
+                "track": track,
+                "walk_radius": 1.0,
                 "capture_span_m": capture_span,
                 "operations": operations,
                 "elapsed_s": round(time.monotonic() - started, 1),
