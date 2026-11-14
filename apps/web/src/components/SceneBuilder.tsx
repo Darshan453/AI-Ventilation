@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { SceneGraph, Vec2 } from "@/lib/types";
 import { ZONE_COLORS, type DerivedGeometry } from "@/lib/sceneMath";
 import { useProjectStore } from "@/lib/store";
+import { pointInPolygon } from "@/lib/zones";
 
 function shapeFromPolygon(polygon: Vec2[]): THREE.Shape {
   const shape = new THREE.Shape();
@@ -52,9 +53,11 @@ function ObjectMesh({ obj }: { obj: SceneGraph["objects"][number] }) {
 export default function SceneBuilder({
   scene,
   geometry,
+  hideObjectsIn,
 }: {
   scene: SceneGraph;
   geometry: DerivedGeometry;
+  hideObjectsIn?: Vec2[] | null;
 }) {
   const showCeiling = useProjectStore((s) => s.showCeiling);
   const ceiling = scene.ceiling_height;
@@ -67,15 +70,18 @@ export default function SceneBuilder({
     [scene.zones],
   );
 
-  const allObjects = useMemo(
-    () => [...scene.objects, ...scene.existing_ventilation],
-    [scene.objects, scene.existing_ventilation],
-  );
+  // Inside a photoreal zone the splat already shows the real equipment, so the
+  // procedural stand-ins there would double up.
+  const allObjects = useMemo(() => {
+    const all = [...scene.objects, ...scene.existing_ventilation];
+    if (!hideObjectsIn || hideObjectsIn.length < 3) return all;
+    return all.filter((obj) => !pointInPolygon(hideObjectsIn, obj.position[0], obj.position[2]));
+  }, [scene.objects, scene.existing_ventilation, hideObjectsIn]);
 
   return (
     <group>
       {/* floor */}
-      <mesh geometry={floorGeo} receiveShadow position={[0, 0, 0]}>
+      <mesh geometry={floorGeo} receiveShadow position={[0, -0.02, 0]}>
         <meshStandardMaterial color="#242c35" roughness={0.95} metalness={0.05} side={THREE.DoubleSide} />
       </mesh>
 

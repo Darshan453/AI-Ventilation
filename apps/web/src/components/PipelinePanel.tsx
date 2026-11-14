@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo } from "react";
-import type { PipelineEvent, ProjectDetail } from "@/lib/types";
+import type { PipelineEvent, ProjectDetail, WorldModelInfo } from "@/lib/types";
 import { fileUrl } from "@/lib/api";
+import { useProjectStore } from "@/lib/store";
+import { derivedPortals } from "@/lib/zones";
 
 const TEAMS: Array<[string, string]> = [
   ["structure", "Structure & Geometry"],
@@ -33,14 +35,21 @@ export default function PipelinePanel({
   running,
   onRun,
   onOpenViewer,
+  onAlignZone,
 }: {
   detail: ProjectDetail;
   events: PipelineEvent[];
   running: boolean;
   onRun: () => void;
   onOpenViewer: () => void;
+  onAlignZone: (zoneId: string) => void;
 }) {
-  const { project, assets, scene } = detail;
+  const { project, assets } = detail;
+  const liveScene = useProjectStore((s) => s.scene);
+  const scene = liveScene ?? detail.scene;
+  const worldModel = (scene?.meta?.world_model ?? null) as WorldModelInfo | null;
+  const zoneTwins = worldModel?.zones ?? [];
+  const portalCount = derivedPortals(zoneTwins).length;
 
   const stageMap = useMemo(() => {
     const map = new Map<string, Record<string, any>>();
@@ -188,14 +197,24 @@ export default function PipelinePanel({
           <div className="mt-3 grid grid-cols-4 gap-2">
             {assets.slice(0, 8).map((asset) => (
               <div key={asset.id} className="group relative overflow-hidden rounded-md border border-[var(--line)]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={fileUrl(asset.url)}
-                  alt={asset.filename}
-                  className="h-16 w-full object-cover opacity-90"
-                />
+                {asset.kind === "video" && !asset.poster_url ? (
+                  <div className="mono flex h-16 w-full items-center justify-center bg-black/50 text-[8px] uppercase tracking-wider text-[var(--faint)]">
+                    video
+                  </div>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={fileUrl(asset.kind === "video" ? asset.poster_url! : asset.url)}
+                    alt={asset.filename}
+                    className="h-16 w-full object-cover opacity-90"
+                  />
+                )}
                 <div className="mono absolute inset-x-0 bottom-0 truncate bg-black/60 px-1.5 py-0.5 text-[8px] uppercase tracking-wider text-[var(--muted)]">
-                  {asset.kind === "floorplan" ? "PLAN" : asset.area_label || "AUTO"}
+                  {asset.kind === "floorplan"
+                    ? "PLAN"
+                    : asset.kind === "video"
+                      ? `${asset.zones?.length ?? 0} ZONES`
+                      : asset.area_label || "AUTO"}
                 </div>
               </div>
             ))}
@@ -205,6 +224,52 @@ export default function PipelinePanel({
             floor plan.
           </div>
         </div>
+
+        {zoneTwins.length > 0 && (
+          <div className="panel p-5">
+            <div className="flex items-center justify-between">
+              <div className="mono text-[10px] uppercase tracking-[0.16em] text-[var(--faint)]">
+                Video zones
+              </div>
+              <span className="chip">
+                {zoneTwins.filter((z) => z.align?.saved_at).length}/{zoneTwins.length} pinned ·{" "}
+                {portalCount} doorways
+              </span>
+            </div>
+            <div className="mt-3 space-y-1.5">
+              {zoneTwins.map((zone) => (
+                <div
+                  key={zone.id}
+                  className="flex items-center justify-between gap-2 rounded-md border border-[var(--line-soft)] px-2.5 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-[12px] font-medium">{zone.name}</div>
+                    <div className="mono text-[9px] uppercase tracking-wider text-[var(--faint)]">
+                      {zone.error
+                        ? "solve failed"
+                        : !zone.track
+                          ? "no camera track"
+                          : zone.splat_url
+                            ? `splat ready · ${zone.frames ?? 0} posed frames`
+                            : `${zone.frames ?? 0} posed frames · splat gated`}
+                    </div>
+                  </div>
+                  <button
+                    className="btn h-7 px-2 text-[10px] mono"
+                    onClick={() => onAlignZone(zone.id)}
+                    disabled={!zone.track}
+                    title={zone.track ? "Pin this zone onto the floor plan" : "Run the pipeline first"}
+                  >
+                    {zone.align ? "RE-PIN" : "ALIGN"}
+                  </button>
+                </div>
+              ))}
+            </div>
+            {worldModel?.note && (
+              <div className="mono mt-2 text-[10px] leading-4 text-[var(--amber)]">{worldModel.note}</div>
+            )}
+          </div>
+        )}
 
         <div className="panel flex-1 p-5">
           <div className="flex items-center justify-between">

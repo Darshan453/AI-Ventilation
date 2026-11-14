@@ -53,6 +53,13 @@ ATLAS_AUTO_SPLATS = os.getenv("ATLAS_AUTO_SPLATS", "false").strip().lower() in {
 ATLAS_SPLAT_REFINE = os.getenv("ATLAS_SPLAT_REFINE", "false").strip().lower() in {"1", "true", "yes"}
 ATLAS_SPLAT_TIMEOUT_S = float(os.getenv("ATLAS_SPLAT_TIMEOUT_S", "3600"))
 ATLAS_POSE_TIMEOUT_S = float(os.getenv("ATLAS_POSE_TIMEOUT_S", "900"))
+# Video walkthroughs are cut into doorway zones. Each zone is reconstructed on
+# its own, so one clip can span several rooms. A draft splat costs ~500 credits
+# per zone; the budget defaults to 0 so zone splats never submit silently.
+VIDEO_MAX_SECONDS_PER_ZONE = float(os.getenv("VIDEO_MAX_SECONDS_PER_ZONE", "45"))
+VIDEO_FRAMES_PER_ZONE = int(os.getenv("VIDEO_FRAMES_PER_ZONE", "18"))
+MAX_VIDEO_BYTES = int(os.getenv("MAX_VIDEO_BYTES", str(1024 * 1024 * 1024)))
+ATLAS_ZONE_SPLAT_BUDGET = int(os.getenv("ATLAS_ZONE_SPLAT_BUDGET", "0"))
 
 # Cloudflare R2 (used by the Marble provider; procedural mode stores locally)
 R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "")

@@ -150,7 +150,7 @@ class SceneGraph(BaseModel):
 class AssetOut(BaseModel):
     id: str
     project_id: str
-    kind: Literal["floorplan", "photo"]
+    kind: Literal["floorplan", "photo", "video"]
     filename: str
     path: str
     url: str
@@ -158,3 +158,25 @@ class AssetOut(BaseModel):
     size: int
     area_label: str = "Auto"
     created_at: float
+
+
+# ---------- Video walkthrough zones / alignment ----------
+
+class VideoZoneWindow(BaseModel):
+    name: str = ""
+    start_s: float = 0.0
+    end_s: float = 0.0
+
+
+class VideoSplitRequest(BaseModel):
+    zones: list[VideoZoneWindow] = []
+
+
+class ZoneAlignRequest(BaseModel):
+    # Similarity transform mapping splat-local meters onto plan meters:
+    # plan = scale * R(yaw) * local + (x, y, z)
+    x: float
+    z: float
+    rot_y: float = 0.0
+    scale: float = Field(default=1.0, gt=0.01, le=50.0)
+    y: float = 0.0
