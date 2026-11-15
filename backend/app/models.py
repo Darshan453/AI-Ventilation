@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ProjectCreate(BaseModel):
@@ -23,6 +23,21 @@ class Opening(BaseModel):
     width: float = 0.1       # fraction of wall length
     height: float = 2.1      # meters (estimate)
     sill: float = 0.0        # meters from floor
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def _map_type(cls, v):
+        # Models like to answer with "roll-up door", "garage door", "glazing"...
+        s = str(v or "").strip().lower()
+        if s in ("door", "window", "vent", "opening"):
+            return s
+        if "vent" in s or "louver" in s:
+            return "vent"
+        if "window" in s or "glass" in s or "glaz" in s:
+            return "window"
+        if "door" in s or "gate" in s or "shutter" in s or "roll" in s:
+            return "door"
+        return "opening"
 
 
 class Wall(BaseModel):
@@ -150,7 +165,7 @@ class SceneGraph(BaseModel):
 class AssetOut(BaseModel):
     id: str
     project_id: str
-    kind: Literal["floorplan", "photo"]
+    kind: Literal["floorplan", "photo", "video"]
     filename: str
     path: str
     url: str
@@ -158,3 +173,25 @@ class AssetOut(BaseModel):
     size: int
     area_label: str = "Auto"
     created_at: float
+
+
+# ---------- Video walkthrough zones / alignment ----------
+
+class VideoZoneWindow(BaseModel):
+    name: str = ""
+    start_s: float = 0.0
+    end_s: float = 0.0
+
+
+class VideoSplitRequest(BaseModel):
+    zones: list[VideoZoneWindow] = []
+
+
+class ZoneAlignRequest(BaseModel):
+    # Similarity transform mapping splat-local meters onto plan meters:
+    # plan = scale * R(yaw) * local + (x, y, z)
+    x: float
+    z: float
+    rot_y: float = 0.0
+    scale: float = Field(default=1.0, gt=0.01, le=50.0)
+    y: float = 0.0

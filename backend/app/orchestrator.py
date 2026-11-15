@@ -86,8 +86,14 @@ async def run_pipeline(project: dict, run_id: str) -> None:
             "floorplan_bytes": _read(floorplan["path"]),
             "photos": [(p.get("area_label") or "Auto", p["mime"], _read(p["path"])) for p in photos[:8]],
         }
+        sem = asyncio.Semaphore(2)  # free-tier Gemini quotas dislike six at once
+
+        async def _guarded(team: dict):
+            async with sem:
+                return await _run_team(team, ctx, pid, run_id)
+
         results = await asyncio.gather(
-            *[_run_team(t, ctx, pid, run_id) for t in TEAMS],
+            *[_guarded(t) for t in TEAMS],
             return_exceptions=False,
         )
         findings = [f for f in results if f.confidence > 0]
@@ -122,25 +128,114 @@ async def run_pipeline(project: dict, run_id: str) -> None:
             })
 
         try:
-            wm = await provider.build(project, photos, on_stage=world_progress)
-            graph.meta["world_model"] = wm
-            if wm.get("splat_url"):
-                graph.spawn.position = wm["spawn"]["position"]
-                graph.spawn.yaw = wm["spawn"]["yaw"]
-                graph.meta["walk_bounds"] = wm["bounds"]
-                if wm.get("track"):
-                    graph.meta["walk_track"] = wm["track"]
-                    graph.meta["walk_radius"] = wm.get("walk_radius", 1.0)
-            await _emit(pid, run_id, "stage", {
-                "stage": "world", "status": "completed",
-                "message": (
-                    f"Splat ready — {wm.get('splat_bytes', 0) / 1e6:.1f} MB"
-                    if wm.get("splat_url")
-                    else f"{wm.get('frames', 0)} posed frames — splat step gated"
-                ),
-                "provider": wm.get("provider"),
-                "splat": bool(wm.get("splat_url")),
-            })
+            # A video walkthrough arrives pre-split into doorway zones. Each
+            # zone is reconstructed in its own coordinate frame, then pinned
+            # onto the floor plan in the viewer.
+            zone_photos: dict[str, list[dict]] = {}
+            zone_names: dict[str, str] = {}
+            for photo in photos:
+                zid = photo.get("zone_id")
+                if not zid:
+                    continue
+                zone_photos.setdefault(zid, []).append(photo)
+                zone_names.setdefault(zid, photo.get("area_label") or "Zone")
+
+            previous = db.get_resource(f"twin-{pid}") or {}
+            previous_zones = ((previous.get("meta") or {}).get("world_model") or {}).get("zones") or []
+            previous_align = {
+                z.get("id"): z.get("align") for z in previous_zones if z.get("align")
+            }
+
+            if zone_photos:
+                budget = config.ATLAS_ZONE_SPLAT_BUDGET if provider.provider == "atlas" else 0
+                zones_out: list[dict] = []
+                for index, (zid, frames) in enumerate(zone_photos.items(), start=1):
+                    name = zone_names[zid]
+                    await _emit(pid, run_id, "stage", {
+                        "stage": "world", "status": "running",
+                        "message": f"Zone {index}/{len(zone_photos)} · {name} · {len(frames)} frames",
+                    })
+
+                    async def zone_progress(message: str, extra: dict | None = None) -> None:
+                        await world_progress(f"{name}: {message}", extra)
+
+                    try:
+                        solved = await provider.build(
+                            project, frames, on_stage=zone_progress,
+                            key=zid, allow_splat=budget > 0,
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        zones_out.append({
+                            "id": zid, "name": name, "photo_count": len(frames),
+                            "error": str(exc)[:300],
+                        })
+                        continue
+                    if budget > 0:
+                        budget -= 1
+                    zones_out.append({
+                        "id": zid, "name": name, "photo_count": len(frames),
+                        "splat_url": solved.get("splat_url"),
+                        "spawn": solved.get("spawn"),
+                        "track": solved.get("track"),
+                        "bounds": solved.get("bounds"),
+                        "walk_radius": solved.get("walk_radius", 1.0),
+                        "frames": solved.get("frames"),
+                        "align": previous_align.get(zid),
+                        "gated": not solved.get("allow_splat", False),
+                        "note": solved.get("note"),
+                    })
+
+                with_splat = next((z for z in zones_out if z.get("splat_url")), None)
+                wm = {
+                    "provider": provider.provider,
+                    "status": "ready",
+                    "zones": zones_out,
+                    "portals": scene.zone_portals(graph.zones, graph.walls),
+                    "splat_url": (with_splat or {}).get("splat_url"),
+                    "gated_zones": sum(1 for z in zones_out if z.get("gated")),
+                    "note": (
+                        "Zone splats are gated — set ATLAS_ZONE_SPLAT_BUDGET to allow "
+                        "spending ~500 credits per zone."
+                        if any(z.get("gated") for z in zones_out)
+                        else None
+                    ),
+                }
+                graph.meta["world_model"] = wm
+                if with_splat:
+                    graph.spawn.position = with_splat["spawn"]["position"]
+                    graph.spawn.yaw = with_splat["spawn"]["yaw"]
+                ready = sum(1 for z in zones_out if z.get("splat_url"))
+                await _emit(pid, run_id, "stage", {
+                    "stage": "world", "status": "completed",
+                    "message": (
+                        f"{len(zones_out)} zones · {ready} splats ready · "
+                        f"{len(wm['portals'])} doorways linked"
+                    ),
+                    "provider": wm.get("provider"),
+                    "splat": ready > 0,
+                    "zones": len(zones_out),
+                    "portals": len(wm["portals"]),
+                })
+            else:
+                wm = await provider.build(project, photos, on_stage=world_progress)
+                graph.meta["world_model"] = wm
+                if wm.get("splat_url"):
+                    graph.spawn.position = wm["spawn"]["position"]
+                    graph.spawn.yaw = wm["spawn"]["yaw"]
+                    graph.meta["walk_bounds"] = wm["bounds"]
+                    if wm.get("track"):
+                        graph.meta["walk_track"] = wm["track"]
+                        graph.meta["walk_radius"] = wm.get("walk_radius", 1.0)
+                await _emit(pid, run_id, "stage", {
+                    "stage": "world", "status": "completed",
+                    "message": (
+                        f"Splat ready — {wm.get('splat_bytes', 0) / 1e6:.1f} MB"
+                        if wm.get("splat_url")
+                        else f"{wm.get('frames', 0)} posed frames — splat step gated"
+                    ),
+                    "provider": wm.get("provider"),
+                    "splat": bool(wm.get("splat_url")),
+                })
         except Exception as exc:  # noqa: BLE001
             graph.meta["world_model"] = {
                 "provider": "procedural",

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import VideoImport, { type ExtractedFrame } from "@/components/VideoImport";
+import VideoImport, { type VideoCut } from "@/components/VideoImport";
 import { api, errorMessage } from "@/lib/api";
 import type { Project } from "@/lib/types";
 
@@ -37,7 +37,11 @@ export default function NewProjectPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const totalSources = (floorplan ? 1 : 0) + photos.length;
+  const [video, setVideo] = useState<VideoCut | null>(null);
+  const totalSources =
+    (floorplan ? 1 : 0) +
+    photos.length +
+    (video ? 1 + video.zones.length : 0);
 
   function pickFloorplan(file: File | undefined) {
     if (!file) return;
@@ -55,8 +59,8 @@ export default function NewProjectPage() {
     setPhotos((prev) => [...prev, ...next].slice(0, MAX_PHOTOS));
   }
 
-  function addVideoFrames(frames: ExtractedFrame[]) {
-    setPhotos((prev) => [...prev, ...frames].slice(0, MAX_PHOTOS));
+  function setVideoCut(cut: VideoCut) {
+    setVideo(cut);
   }
 
   async function submit() {
@@ -69,8 +73,8 @@ export default function NewProjectPage() {
       setError("Upload the floor plan image.");
       return;
     }
-    if (photos.length < 1) {
-      setError("Add at least one interior photo (5–6 recommended).");
+    if (photos.length < 1 && !video) {
+      setError("Add a walkthrough video or at least one interior photo.");
       return;
     }
     setBusy(true);
@@ -91,11 +95,30 @@ export default function NewProjectPage() {
       planForm.append("file", floorplan);
       await api(`/api/projects/${project.id}/floorplan`, { method: "POST", body: planForm });
 
-      setStatus("Uploading interior photos…");
-      const photoForm = new FormData();
-      photos.forEach((p) => photoForm.append("files", p.file));
-      photoForm.append("labels", JSON.stringify(photos.map((p) => p.label || "Auto")));
-      await api(`/api/projects/${project.id}/photos`, { method: "POST", body: photoForm });
+      if (video) {
+        setStatus(`Uploading walkthrough (${Math.round(video.duration)} s)…`);
+        const videoForm = new FormData();
+        videoForm.append("file", video.file);
+        const uploaded = await api<{ id: string; duration_s?: number }>(
+          `/api/projects/${project.id}/videos`,
+          { method: "POST", body: videoForm },
+        );
+        setStatus(`Cutting ${video.zones.length} zone${video.zones.length === 1 ? "" : "s"} and extracting frames…`);
+        await api(`/api/projects/${project.id}/videos/${uploaded.id}/zones`, {
+          method: "POST",
+          body: JSON.stringify({
+            zones: video.zones.map(({ name, start_s, end_s }) => ({ name, start_s, end_s })),
+          }),
+        });
+      }
+
+      if (photos.length) {
+        setStatus("Uploading interior photos…");
+        const photoForm = new FormData();
+        photos.forEach((p) => photoForm.append("files", p.file));
+        photoForm.append("labels", JSON.stringify(photos.map((p) => p.label || "Auto")));
+        await api(`/api/projects/${project.id}/photos`, { method: "POST", body: photoForm });
+      }
 
       setStatus("Starting reconstruction…");
       await api(`/api/projects/${project.id}/run`, { method: "POST" });
@@ -249,19 +272,22 @@ export default function NewProjectPage() {
           <div className="flex items-center justify-between">
             <div>
               <div className="mono text-[10px] uppercase tracking-[0.16em] text-[var(--faint)]">
-                Interior photos
+                Walkthrough capture
               </div>
-              <h2 className="mt-1 text-[18px] font-semibold">Walkthrough images</h2>
+              <h2 className="mt-1 text-[18px] font-semibold">Video zones or photos</h2>
             </div>
             <span className="chip">{photos.length}/{MAX_PHOTOS}</span>
           </div>
           <p className="mt-2 text-[12px] leading-5 text-[var(--muted)]">
-            Five or six photos, or one walkthrough video. Tag each frame with the area it shows so team
-            findings bind to the right zone. <span className="text-[var(--faint)]">Auto</span> lets the
-            vision model infer it.
+            Drop one phone walkthrough and mark each doorway. Every zone is reconstructed on its own and
+            pinned onto the floor plan. Photos still work as a fallback — tag them with the area they show.
           </p>
 
-          <VideoImport onFrames={addVideoFrames} disabled={busy} />
+          <VideoImport
+            onZones={setVideoCut}
+            onClear={() => setVideo(null)}
+            disabled={busy}
+          />
 
           <label className="dropzone mt-4">
             <div className="mono text-[12px] text-[var(--ink)]">Add photos</div>

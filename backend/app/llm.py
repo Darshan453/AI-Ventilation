@@ -45,18 +45,36 @@ async def gemini_json(prompt: str, images: list[tuple[str, bytes]], temperature:
     contents: list = [prompt]
     for mime, data in images:
         contents.append(gtypes.Part.from_bytes(data=data, mime_type=mime))
-    resp = await asyncio.wait_for(
-        _gemini_client().aio.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=contents,
-            config=gtypes.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=temperature,
-                max_output_tokens=8192,
-            ),
-        ),
-        timeout=config.LLM_TIMEOUT_S,
+    kwargs: dict = dict(
+        response_mime_type="application/json",
+        temperature=temperature,
+        max_output_tokens=32768,
     )
+    # Flash models spend the output budget on hidden thinking; a survey JSON is
+    # long enough to get truncated mid-object when thinking is left on. Some
+    # model variants reject the thinking config, so retry without it.
+    kwargs["thinking_config"] = gtypes.ThinkingConfig(thinking_budget=0)
+
+    async def _call(cfg: dict):
+        return await asyncio.wait_for(
+            _gemini_client().aio.models.generate_content(
+                model=config.GEMINI_MODEL,
+                contents=contents,
+                config=gtypes.GenerateContentConfig(**cfg),
+            ),
+            timeout=config.LLM_TIMEOUT_S,
+        )
+
+    try:
+        resp = await _call(kwargs)
+    except Exception as exc:
+        if "INVALID_ARGUMENT" not in str(exc):
+            raise
+        kwargs.pop("thinking_config")
+        resp = await _call(kwargs)
+    reason = resp.candidates[0].finish_reason if resp.candidates else None
+    if reason and str(reason).endswith("MAX_TOKENS"):
+        raise ValueError(f"gemini output truncated at max_output_tokens ({reason})")
     return parse_json(resp.text or "")
 
 
@@ -64,17 +82,26 @@ async def openai_json(system: str, user: str, temperature: float = 0.2) -> dict:
     """Consensus pass. Text-only; findings are already structured."""
     from openai import AsyncOpenAI
 
-    client = AsyncOpenAI(api_key=config.OPENAI_API_KEY)
+    client = AsyncOpenAI(
+        api_key=config.OPENAI_API_KEY,
+        base_url=config.OPENAI_BASE_URL or None,
+    )
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+    # Reasoning-style models (gpt-oss on Groq) spend the completion budget on
+    # hidden reasoning and return empty content unless effort is capped.
+    extra = {"reasoning_effort": "low"}
     try:
         resp = await asyncio.wait_for(
             client.chat.completions.create(
                 model=config.OPENAI_MODEL,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
+                messages=messages,
                 temperature=temperature,
+                max_tokens=4096,
                 response_format={"type": "json_object"},
+                extra_body=extra,
             ),
             timeout=config.LLM_TIMEOUT_S,
         )
@@ -82,15 +109,17 @@ async def openai_json(system: str, user: str, temperature: float = 0.2) -> dict:
         resp = await asyncio.wait_for(
             client.chat.completions.create(
                 model=config.OPENAI_MODEL,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
+                messages=messages,
                 temperature=temperature,
+                max_tokens=4096,
+                extra_body=extra,
             ),
             timeout=config.LLM_TIMEOUT_S,
         )
-    return parse_json(resp.choices[0].message.content or "")
+    text = resp.choices[0].message.content or ""
+    if not text:
+        raise ValueError(f"empty model response (finish_reason={resp.choices[0].finish_reason})")
+    return parse_json(text)
 
 
 async def with_retry(fn, attempts: int = 2):
@@ -100,5 +129,10 @@ async def with_retry(fn, attempts: int = 2):
             return await fn()
         except Exception as exc:  # noqa: BLE001 - surfaced to the pipeline
             last = exc
-            await asyncio.sleep(0.8 * (i + 1))
+            msg = str(exc)
+            if "413" in msg:  # request larger than the provider's per-minute budget
+                raise
+            # Rate/quota rejections clear on a slower retry, not a 1 s one.
+            delay = 20.0 if ("429" in msg or "RESOURCE_EXHAUSTED" in msg or "TPM" in msg) else 0.8 * (i + 1)
+            await asyncio.sleep(delay)
     raise last if last else RuntimeError("retry failed")
