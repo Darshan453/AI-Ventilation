@@ -22,6 +22,7 @@ import TwinProbe, { WalkerCard } from "./TwinProbe";
 import SceneBuilder from "./SceneBuilder";
 import FirstPersonController from "./FirstPersonController";
 import SensorPods from "./SensorPods";
+import SensingNodes from "./SensingNodes";
 import SplatWorld from "./SplatWorld";
 import Doors from "./Doors";
 
@@ -515,6 +516,7 @@ export default function SceneViewer({ scene }: { scene: SceneGraph }) {
           geometry={geometry}
           hideObjectsIn={activeSplat ? activePolygon : null}
         />
+        <SensingNodes scene={scene} />
 
         {!!scene.doors?.length && <Doors doors={scene.doors} flows={doorFlows} />}
 
