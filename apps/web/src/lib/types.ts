@@ -258,8 +258,10 @@ export interface VentRoom {
   area_m2: number;
   volume_m3: number;
   sensors: number;
-  ach_baseline: number;
-  ach_post: number;
+  doors: number;
+  ach_baseline: number | null;
+  ach_added: number;
+  ach_post: number | null;
   fans: number;
   baseline: {
     avg_temp_c: number;
@@ -286,8 +288,9 @@ export interface VentReport {
   room: {
     area_m2: number;
     volume_m3: number;
-    ach_baseline: number;
-    ach_post: number;
+    ach_baseline: number | null;
+    ach_post: number | null;
+    ach_added: number;
   };
   sensors: VentSensor[];
   rooms: VentRoom[];
@@ -313,15 +316,15 @@ export interface VentReport {
     hours_year: number;
     kwh_year_baseline: number;
     kwh_year_post: number;
-    delta_pct: number;
+    delta_pct: number | null;
     note: string;
   };
   pilot: {
     name: string;
     exposure_cut_pct: number;
     pm_cut_pct: number;
-    ach_gain_pct: number;
     temp_drop_c: number;
+    fans: number;
   };
   flow: VentFlow;
   assumptions: string[];
