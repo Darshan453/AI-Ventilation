@@ -1,6 +1,7 @@
 """Layer 2: fusion of survey + agent findings into a metric scene graph."""
 
 import json
+import logging
 import math
 import re
 
@@ -11,6 +12,8 @@ from .models import (
 )
 from .prompts import CSE_PROMPT
 from .vision import meters_from_plan, plan_point
+
+log = logging.getLogger(__name__)
 
 CATEGORY: dict[str, tuple[float, float, float, str]] = {
     #         width, height, depth, color
@@ -289,7 +292,22 @@ def sanitize(scene: SceneGraph, survey: dict | None = None) -> SceneGraph:
 
     def clean_objects(items: list[WorldObject], prefix: str) -> list[WorldObject]:
         out: list[WorldObject] = []
+        seen_heads: list[tuple[str, str, float, float]] = []
         for i, obj in enumerate(items):
+            # Doors/windows already exist as wall openings; keep them out of the
+            # equipment list or they render as loose panels on the floor.
+            if obj.category in ("door", "window"):
+                continue
+            # Teams re-report the same machine under slightly different names.
+            head = next(iter(re.findall(r"[a-z]+", (obj.label or "").lower())), "")
+            dup = any(
+                c == obj.category and h == head
+                and abs(x - obj.position[0]) < 3 and abs(z - obj.position[2]) < 3
+                for c, h, x, z in seen_heads
+            )
+            if head and dup:
+                continue
+            seen_heads.append((obj.category, head, obj.position[0], obj.position[2]))
             w = clamp(obj.size[0], 0.15, 15)
             h = clamp(obj.size[1], 0.15, 15)
             d = clamp(obj.size[2], 0.15, 15)
@@ -311,6 +329,16 @@ def sanitize(scene: SceneGraph, survey: dict | None = None) -> SceneGraph:
                 rotation_y=float(obj.rotation_y or 0), size=[w, h, d], color=color,
                 heat=obj.heat, confidence=clamp(obj.confidence, 0, 1), source=obj.source,
             ))
+        # The CSE often parks several objects on the same zone centroid; nudge
+        # stacked items apart along X so they read as separate equipment.
+        for j, obj in enumerate(out):
+            for other in out[:j]:
+                if abs(obj.position[0] - other.position[0]) < 1.0 and abs(obj.position[2] - other.position[2]) < 1.0:
+                    step = (obj.size[0] + other.size[0]) / 2 + 0.6
+                    x = obj.position[0] + step
+                    if footprint and not _inside(footprint, x, obj.position[2]):
+                        x = max(other.position[0] - step, 0.6)
+                    obj.position[0] = round(x, 2)
         return out
 
     scene.objects = clean_objects(scene.objects, "obj")
@@ -361,14 +389,28 @@ async def synthesize(project: dict, fp: FloorPlanModel, findings: list, survey: 
         "floorplan": {
             "footprint": survey["footprint"],
             "ceiling": survey["ceiling"],
-            "zones": [z.model_dump() for z in survey["zones"]],
-            "walls": [w.model_dump() for w in survey["walls"]],
+            "zones": [
+                {"id": z.id, "name": z.name, "kind": z.kind,
+                 "polygon": [[round(x, 1), round(z, 1)] for x, z in z.polygon]}
+                for z in survey["zones"]
+            ],
+            "wall_count": len(survey["walls"]),
         },
-        "findings": [f.model_dump() for f in findings],
+        "findings": [
+            {"team": f.team, "summary": f.summary, "confidence": f.confidence,
+             "objects": [o.model_dump() for o in f.objects], "notes": f.notes[:5]}
+            for f in findings
+        ],
     }
 
     try:
         raw = await llm.with_retry(lambda: llm.openai_json(CSE_PROMPT, json.dumps(payload)))
+        if isinstance(raw, dict):
+            # Structural truth always comes from the survey; the CSE proposes contents.
+            base_dump = base.model_dump()
+            for key in ("footprint", "ceiling_height", "walls", "zones", "spawn"):
+                if not raw.get(key):
+                    raw[key] = base_dump[key]
         scene = SceneGraph.model_validate(raw)
         # Structural truth always comes from the survey; the CSE proposes contents.
         scene.footprint = base.footprint
@@ -381,6 +423,7 @@ async def synthesize(project: dict, fp: FloorPlanModel, findings: list, survey: 
         return scene, "openai", warnings
     except Exception as exc:  # noqa: BLE001
         warnings.append(f"CSE failed ({type(exc).__name__}); deterministic fusion used.")
+        log.warning("CSE fell back: %s: %s", type(exc).__name__, str(exc)[:600], exc_info=True)
         scene = build_fallback(project, survey, findings)
         scene = sanitize(scene, survey)
         scene.meta["synthesis"] = "fallback"

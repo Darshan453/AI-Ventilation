@@ -43,6 +43,23 @@ export interface WorldOpening {
   width: number;
   height: number;
   sill: number;
+  /** Links the wall cut to the door that can be opened and closed. */
+  door_id?: string;
+}
+
+/** A doorway traced from the drawing: a hole in a wall with a leaf. */
+export interface TwinDoor {
+  id: string;
+  mid: Vec2;
+  /** Unit normal across the wall. */
+  n: Vec2;
+  width: number;
+  height: number;
+  kind: "door" | "passage";
+  wall_id: string | null;
+  zone_a: string | null;
+  zone_b: string | null;
+  name: string;
 }
 
 export interface WorldWall {
@@ -134,6 +151,9 @@ export interface WorldModelInfo {
   zones?: ZoneTwin[] | null;
   portals?: ZonePortal[] | null;
   gated_zones?: number;
+  /** Survey solved in the captured world's own frame. */
+  twin_frame?: boolean;
+  source_project?: string;
 }
 
 export interface SceneStats {
@@ -151,6 +171,7 @@ export interface SceneGraph {
   ceiling_height: number;
   walls: WorldWall[];
   zones: WorldZone[];
+  doors?: TwinDoor[];
   objects: WorldObject[];
   existing_ventilation: WorldObject[];
   vent_candidates: VentCandidate[];

@@ -29,6 +29,14 @@ export default function SensorPods({ sensors }: { sensors: VentSensor[] }) {
   }, [sensors, setNearSensor]);
 
   useFrame(() => {
+    // Only walking near a machine opens its card; the overhead view stays clear.
+    if (!useProjectStore.getState().locked) {
+      if (nearRef.current !== null) {
+        nearRef.current = null;
+        setNearSensor(null);
+      }
+      return;
+    }
     let best: string | null = null;
     let bestDist = NEAR_RADIUS;
     for (const s of sensors) {
