@@ -6,9 +6,17 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import Hud from "@/components/Hud";
 import PipelinePanel from "@/components/PipelinePanel";
+import SensorCard from "@/components/SensorCard";
+import VentPanel from "@/components/VentPanel";
+import FlowAdvisor from "@/components/FlowAdvisor";
+import DoorPanel from "@/components/DoorPanel";
+import AssetPanel from "@/components/AssetPanel";
+import PlanInset from "@/components/PlanInset";
+import ZoneAligner from "@/components/ZoneAligner";
+import ZoneFade from "@/components/ZoneFade";
 import { api, errorMessage, wsUrl } from "@/lib/api";
 import { useProjectStore } from "@/lib/store";
-import type { PipelineEvent, ProjectDetail, SceneGraph } from "@/lib/types";
+import type { PipelineEvent, ProjectDetail, SceneGraph, VentReport } from "@/lib/types";
 
 const SceneViewer = dynamic(() => import("@/components/SceneViewer"), { ssr: false });
 
@@ -25,6 +33,29 @@ export default function ProjectPage() {
   const addEvents = useProjectStore((s) => s.addEvents);
   const setError = useProjectStore((s) => s.setError);
   const reset = useProjectStore((s) => s.reset);
+  const aligner = useProjectStore((s) => s.aligner);
+  const openAligner = useProjectStore((s) => s.openAligner);
+  const setActiveZone = useProjectStore((s) => s.setActiveZone);
+  const setVent = useProjectStore((s) => s.setVent);
+  const sceneStamp = Number((scene?.meta as Record<string, unknown> | undefined)?.updated_at ?? 0);
+
+  useEffect(() => {
+    if (!id || !sceneStamp) {
+      setVent(null);
+      return;
+    }
+    let cancelled = false;
+    api<VentReport>(`/api/projects/${id}/vent`)
+      .then((v) => {
+        if (!cancelled) setVent(v);
+      })
+      .catch(() => {
+        if (!cancelled) setVent(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, sceneStamp, setVent]);
 
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -143,6 +174,8 @@ export default function ProjectPage() {
 
   const meta = (scene?.meta ?? {}) as Record<string, any>;
   const projectName = detail.project.name;
+  const planAsset = detail.assets.find((a) => a.kind === "floorplan");
+  const planUrl = planAsset?.url ?? null;
 
   if (phase === "viewer" && scene) {
     return (
@@ -155,7 +188,17 @@ export default function ProjectPage() {
           synthesis={String(meta.synthesis ?? "fallback")}
           visionModel={String(meta.vision_model ?? "gemini")}
           onBack={() => setPhase("pipeline")}
+          onAlign={() => openAligner()}
+          hasPlan={!!planUrl}
         />
+        <PlanInset planUrl={planUrl} />
+        <ZoneFade />
+        {aligner && <ZoneAligner scene={scene} planUrl={planUrl} projectId={id} />}
+        <FlowAdvisor />
+        <DoorPanel />
+        <AssetPanel projectId={id} />
+        <VentPanel />
+        <SensorCard />
         {pipelineError && (
           <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
             <div className="panel border-[rgba(240,113,103,0.45)] px-4 py-2">
@@ -200,6 +243,11 @@ export default function ProjectPage() {
         running={running}
         onRun={startRun}
         onOpenViewer={() => setPhase("viewer")}
+        onAlignZone={(zoneId) => {
+          setPhase("viewer");
+          setActiveZone(zoneId);
+          openAligner(zoneId);
+        }}
       />
 
       {pipelineError && (

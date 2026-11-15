@@ -70,12 +70,16 @@ export default function FirstPersonController({
   bounds,
   track,
   trackRadius = 1,
+  walkSpeed = 3.8,
+  sprintSpeed = 7.5,
 }: {
   spawn: { position: [number, number, number]; yaw: number };
   colliders: Segment[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   track?: Array<[number, number]>;
   trackRadius?: number;
+  walkSpeed?: number;
+  sprintSpeed?: number;
 }) {
   const { camera, gl } = useThree();
   const setLocked = useProjectStore((s) => s.setLocked);
@@ -85,6 +89,8 @@ export default function FirstPersonController({
   const view = useRef({ yaw: spawn.yaw, pitch: 0 });
   const eyeY = useRef(Math.abs(spawn.position[1]) > 0.05 ? spawn.position[1] : EYE_HEIGHT);
   const activeRef = useRef(false);
+  // Where the walker stood when they paused, so resuming does not teleport them.
+  const resumeRef = useRef<{ x: number; z: number; yaw: number; pitch: number } | null>(null);
   const pointerRef = useRef(false);
   const dragModeRef = useRef(false);
   const draggingRef = useRef(false);
@@ -105,12 +111,21 @@ export default function FirstPersonController({
     camera.position.set(spawn.position[0], eyeY.current, spawn.position[2]);
     view.current = { yaw: spawn.yaw, pitch: 0 };
     camera.quaternion.setFromEuler(new THREE.Euler(0, spawn.yaw, 0, "YXZ"));
+    resumeRef.current = null;
   }, [spawn, respawnTick, camera]);
 
   useEffect(() => {
     const el = gl.domElement;
 
     const deactivate = () => {
+      if (activeRef.current) {
+        resumeRef.current = {
+          x: camera.position.x,
+          z: camera.position.z,
+          yaw: view.current.yaw,
+          pitch: view.current.pitch,
+        };
+      }
       activeRef.current = false;
       pointerRef.current = false;
       dragModeRef.current = false;
@@ -125,6 +140,19 @@ export default function FirstPersonController({
     const activate = () => {
       if (activeRef.current) return;
       activeRef.current = true;
+      // The overview owns the camera while paused, so put the walker back on
+      // their feet before taking over: resume where they stood, else at spawn.
+      const r = resumeRef.current;
+      if (r) {
+        camera.position.set(r.x, eyeY.current, r.z);
+        view.current = { yaw: r.yaw, pitch: r.pitch };
+      } else {
+        camera.position.set(spawn.position[0], eyeY.current, spawn.position[2]);
+        view.current = { yaw: spawn.yaw, pitch: 0 };
+      }
+      camera.quaternion.setFromEuler(
+        new THREE.Euler(view.current.pitch, view.current.yaw, 0, "YXZ"),
+      );
       setLocked(true);
       if (dragModeRef.current) return;
       try {
@@ -147,6 +175,7 @@ export default function FirstPersonController({
     };
 
     const onClick = () => {
+      if (useProjectStore.getState().placing) return;
       if (!activeRef.current) activate();
     };
     const onLockChange = () => {
@@ -222,15 +251,15 @@ export default function FirstPersonController({
       setLocked(false);
       setPointerMode("none");
     };
-  }, [gl, setLocked, setPointerMode]);
+  }, [gl, setLocked, setPointerMode, spawn]);
 
   useFrame((_, rawDt) => {
+    // While paused the camera belongs to the overview, so leave it alone.
+    if (!activeRef.current) return;
     const dt = Math.min(rawDt, 0.05);
     const { yaw, pitch } = view.current;
     camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"));
     camera.position.y = eyeY.current;
-
-    if (!activeRef.current) return;
     const k = keys.current;
     const forward =
       (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) -
@@ -240,7 +269,7 @@ export default function FirstPersonController({
       (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
     if (!forward && !strafe) return;
 
-    const speed = k.has("ShiftLeft") || k.has("ShiftRight") ? 7.5 : 3.8;
+    const speed = k.has("ShiftLeft") || k.has("ShiftRight") ? sprintSpeed : walkSpeed;
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
     let vx = -sin * forward + cos * strafe;
