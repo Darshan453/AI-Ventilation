@@ -40,6 +40,7 @@ interface ProjectState {
   aligner: boolean;
   vent: VentReport | null;
   ventPanel: boolean;
+  sensingPanel: boolean;
   showFlow: boolean;
   flowMode: "particles" | "streamlines";
   placing: boolean;
@@ -78,6 +79,7 @@ interface ProjectState {
   setZoneAlign: (zoneId: string, align: ZoneAlign | null) => void;
   setVent: (vent: VentReport | null) => void;
   setVentPanel: (open: boolean) => void;
+  setSensingPanel: (open: boolean) => void;
   toggleFlow: () => void;
   toggleFlowMode: () => void;
   setPlacing: (placing: boolean) => void;
@@ -118,6 +120,7 @@ export const useProjectStore = create<ProjectState>((set) => ({
   aligner: false,
   vent: null,
   ventPanel: false,
+  sensingPanel: false,
   showFlow: true,
   flowMode: "streamlines",
   placing: false,
@@ -187,6 +190,7 @@ export const useProjectStore = create<ProjectState>((set) => ({
     }),
   setVent: (vent) => set({ vent }),
   setVentPanel: (ventPanel) => set({ ventPanel }),
+  setSensingPanel: (sensingPanel) => set({ sensingPanel }),
   toggleFlow: () => set((s) => ({ showFlow: !s.showFlow })),
   toggleFlowMode: () =>
     set((s) => ({ flowMode: s.flowMode === "streamlines" ? "particles" : "streamlines" })),
@@ -239,6 +243,7 @@ export const useProjectStore = create<ProjectState>((set) => ({
       aligner: false,
       vent: null,
       ventPanel: false,
+      sensingPanel: false,
       showFlow: true,
       flowMode: "streamlines",
       placing: false,

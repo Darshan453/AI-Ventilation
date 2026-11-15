@@ -78,10 +78,10 @@ export default function VentPanel() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-4">
-          <Stat label="air changes / h" value={`${room.ach_baseline} → ${room.ach_post.toFixed(1)}`} sub={`+${pilot.ach_gain_pct.toFixed(0)}%`} tone="ok" />
-          <Stat label="avg exposure index" value={`${b.exposure_index.toFixed(2)} → ${p.exposure_index.toFixed(2)}`} sub={`−${pilot.exposure_cut_pct.toFixed(0)}%`} tone="ok" />
-          <Stat label="avg PM2.5" value={`${b.avg_pm25.toFixed(0)} → ${p.avg_pm25.toFixed(0)}`} sub="µg/m³" tone="ok" />
-          <Stat label="avg temp" value={`${b.avg_temp_c.toFixed(1)} → ${p.avg_temp_c.toFixed(1)}`} sub={`−${pilot.temp_drop_c.toFixed(1)} °C`} tone="ok" />
+          <Stat label="baseline ACH" value="not measured" sub="doorway estimate per room" tone="amber" />
+          <Stat label="ACH added by extract" value={`+${room.ach_added.toFixed(1)}`} sub={`${pilot.fans} fan(s) × 3000 m³/h`} tone="ok" />
+          <Stat label="exposure index (model)" value={`${b.exposure_index.toFixed(2)} → ${p.exposure_index.toFixed(2)}`} sub={`−${pilot.exposure_cut_pct.toFixed(0)}% modelled`} tone="ok" />
+          <Stat label="avg temp (model)" value={`${b.avg_temp_c.toFixed(1)} → ${p.avg_temp_c.toFixed(1)}`} sub={`−${pilot.temp_drop_c.toFixed(1)} °C modelled`} tone="ok" />
         </div>
 
         <div className="grid gap-3 lg:grid-cols-2">
@@ -105,7 +105,7 @@ export default function VentPanel() {
               ))}
             </div>
             <div className="mono mt-2 text-[8px] uppercase tracking-[0.14em] text-[var(--faint)]">
-              average over {vent.sensors.length} sensor nodes
+              modelled estimates over {vent.sensors.length} sensor nodes · not metered
             </div>
           </Section>
 
@@ -139,11 +139,14 @@ export default function VentPanel() {
             </div>
           </Section>
 
-          <Section n="03" title="Air-change / airflow improvement">
-            <div className="grid grid-cols-3 gap-2">
-              <Stat label="baseline ACH" value={room.ach_baseline.toFixed(1)} sub={`${room.volume_m3} m³ room`} />
-              <Stat label="proposed ACH" value={room.ach_post.toFixed(1)} sub={`${energy.fans_proposed} fans`} tone="ok" />
-              <Stat label="gain" value={`+${pilot.ach_gain_pct.toFixed(0)}%`} sub="air changes" tone="ok" />
+          <Section n="03" title="Air changes — what is known and what is not">
+            <div className="grid grid-cols-2 gap-2">
+              <Stat label="baseline ACH" value="n/a" sub="no anemometer grid on site" tone="amber" />
+              <Stat label="ACH added by fans" value={`+${room.ach_added.toFixed(1)}`} sub={`${pilot.fans} × 3000 m³/h ÷ ${room.volume_m3} m³`} tone="ok" />
+            </div>
+            <div className="mono mt-2 text-[10px] leading-4 text-[var(--muted)]">
+              Per-room baselines use the traced doorway buoyancy estimate. The testbed measures ACH from a
+              12-point anemometer grid instead — open SENSING for the measured value.
             </div>
           </Section>
 
@@ -162,19 +165,24 @@ export default function VentPanel() {
 
           <Section n="05" title="Ventilation energy monitored">
             <div className="grid grid-cols-3 gap-2">
-              <Stat label="baseline kWh/yr" value={energy.kwh_year_baseline.toLocaleString()} sub={`${energy.fans_baseline} fan`} />
-              <Stat label="proposed kWh/yr" value={energy.kwh_year_post.toLocaleString()} sub={`${energy.fans_proposed} fans · ${energy.fan_kw} kW`} tone="amber" />
-              <Stat label="delta" value={`+${energy.delta_pct.toFixed(0)}%`} sub="fan energy" tone="amber" />
+              <Stat label="fans proposed" value={String(energy.fans_proposed)} sub={`${energy.fan_kw} kW each`} />
+              <Stat label="proposed kWh/yr" value={energy.kwh_year_post.toLocaleString()} sub={`${energy.hours_year} h/yr`} tone="amber" />
+              <Stat label="baseline energy" value="not metered" sub="no saving claimed" tone="amber" />
             </div>
             <div className="mono mt-2 text-[9px] leading-4 text-[var(--faint)]">{energy.note}</div>
           </Section>
 
-          <Section n="06" title="Pilot-area improvement demonstrated">
+          <Section n="06" title="Pilot area for the measured trial">
             <div className="grid grid-cols-2 gap-2">
-              <Stat label="pilot zone" value={pilot.name} sub="selected from hotspot #1" />
-              <Stat label="exposure cut" value={`−${pilot.exposure_cut_pct.toFixed(0)}%`} sub="average across nodes" tone="ok" />
-              <Stat label="PM2.5 cut" value={`−${pilot.pm_cut_pct.toFixed(0)}%`} sub="particulate load" tone="ok" />
-              <Stat label="temp drop" value={`−${pilot.temp_drop_c.toFixed(1)} °C`} sub="air temperature" tone="ok" />
+              <Stat label="pilot zone" value={pilot.name} sub="selected from model hotspot #1" />
+              <Stat label="model exposure cut" value={`−${pilot.exposure_cut_pct.toFixed(0)}%`} sub="well-mixed estimate" tone="ok" />
+              <Stat label="model PM cut" value={`−${pilot.pm_cut_pct.toFixed(0)}%`} sub="30% capture assumed" tone="ok" />
+              <Stat label="model temp drop" value={`−${pilot.temp_drop_c.toFixed(1)} °C`} sub="well-mixed estimate" tone="ok" />
+            </div>
+            <div className="mono mt-2 text-[10px] leading-4 text-[var(--muted)]">
+              The measured before/after is not in this report. It comes from the sensing testbed
+              (ten nodes → MQTT → PostgreSQL, hotspot rule and fan control running live) in the
+              milling/sifting room, used here as the stand-in for this pilot zone. Open SENSING.
             </div>
           </Section>
         </div>
@@ -224,16 +232,23 @@ export default function VentPanel() {
                     : "—"}
                 </span>
                 <span className="text-[var(--faint)]">
-                  {rm.ach_baseline.toFixed(1)}
-                  {rm.ach_post > rm.ach_baseline && (
-                    <span className="text-[var(--ok)]"> → {rm.ach_post.toFixed(1)}</span>
+                  {rm.ach_baseline === null ? (
+                    <span title="No traced doorway — baseline ACH not estimable">—</span>
+                  ) : (
+                    rm.ach_baseline.toFixed(1)
+                  )}
+                  {rm.fans > 0 && (
+                    <span className="text-[var(--ok)]" title="ACH added by the proposed extract fan">
+                      {" "}+{rm.ach_added.toFixed(1)}
+                    </span>
                   )}
                 </span>
               </div>
             ))}
           </div>
           <div className="mono mt-2 text-[8px] uppercase tracking-[0.14em] text-[var(--faint)]">
-            exposure averaged over each room&apos;s machine and ambient nodes · rooms above 0.6 get a local extract fan
+            exposure averaged over each room&apos;s machine and ambient nodes · ach is the doorway estimate ·
+            rooms above 0.6 exposure get a local extract fan (added ach in green)
           </div>
         </Section>
 
