@@ -5,6 +5,10 @@ equipment heat map and room volume. Every number is labelled as modelled —
 there are no physical sensors in the loop yet. When a validated OpenFOAM case
 exists for a hall, its fields can replace `field()` and its probe outputs can
 replace `_readings()` without touching the API shape.
+
+Baseline ventilation is not invented from a constant: it is estimated from the
+traced doorways with the same buoyancy relation the door model uses. Rooms with
+no traced doorway report no baseline rather than a made-up number.
 """
 
 import math
@@ -13,9 +17,16 @@ import time
 from . import db
 
 AMBIENT_C = 26.0
-BASE_ACH = 1.5
+PM_OUT = 9.0
+CO2_OUT = 520.0
+
+DOOR_CD = 0.6
+DOOR_DT = 2.0  # assumed indoor-outdoor difference for the doorway exchange
+DOOR_T = 300.0
+
 FAN_M3H = 3000.0
 FAN_KW = 0.75
+CAPTURE_EFF = 0.3  # share of fan flow assumed to dilute the room (unmeasured)
 RUN_HOURS = 12 * 250
 FAN_EXPOSURE_TRIGGER = 0.6
 MAX_FANS = 4
@@ -91,6 +102,27 @@ def _zone_id_of(scene: dict, x: float, z: float) -> str:
     return str(best.get("id") or best.get("name") or "area")
 
 
+def _door_flow(scene: dict) -> tuple[dict[str, float], dict[str, int]]:
+    """Doorway buoyancy exchange per zone, q = ⅓·Cd·W·H^1.5·√(gΔT/T).
+
+    Uses the traced door width and height. `DOOR_DT` is the assumed
+    indoor-outdoor temperature difference, so the result is an estimate and is
+    labelled as such — it is not a measured air-change rate.
+    """
+    q: dict[str, float] = {}
+    count: dict[str, int] = {}
+    for door in scene.get("doors") or []:
+        w = float(door.get("width") or 0.0)
+        h = float(door.get("height") or 0.0)
+        if w <= 0 or h <= 0:
+            continue
+        flow = (1.0 / 3.0) * DOOR_CD * w * h**1.5 * math.sqrt(9.81 * DOOR_DT / DOOR_T)
+        for zid in {str(door.get("zone_a")), str(door.get("zone_b"))}:
+            q[zid] = q.get(zid, 0.0) + flow
+            count[zid] = count.get(zid, 0) + 1
+    return q, count
+
+
 def _sensor_nodes(scene: dict) -> list[dict]:
     """One machine sensor for every room's hottest source, plus one ambient node
     per room, so every room on the floor is covered by the report."""
@@ -130,9 +162,9 @@ def _sensor_nodes(scene: dict) -> list[dict]:
     return nodes
 
 
-def _readings(scene: dict, node: dict, fans: list[tuple[float, float]], capture: float) -> dict:
+def _readings(scene: dict, node: dict, dilution: float = 1.0) -> dict:
     px, pz = node["position"][0], node["position"][2]
-    temp, pm, co2 = AMBIENT_C, 9.0, 520.0
+    temp, pm, co2 = AMBIENT_C, PM_OUT, CO2_OUT
     air = 0.12
     for src in _sources(scene):
         d = _dist((px, pz), src["position"])
@@ -142,12 +174,14 @@ def _readings(scene: dict, node: dict, fans: list[tuple[float, float]], capture:
     for vc in scene.get("vent_candidates") or []:
         p = vc.get("position") or [0, 0, 0]
         air += 0.35 * math.exp(-_dist((px, pz), (p[0], p[2])) / 4.0)
-    if capture > 0:
-        prox = max((math.exp(-_dist((px, pz), f) / 4.0) for f in fans), default=0.0)
-        temp = AMBIENT_C + (temp - AMBIENT_C) * (1.0 - 0.45 * prox)
-        pm *= 1.0 - 0.60 * prox
-        co2 = 500.0 + (co2 - 500.0) * (1.0 - 0.35 * prox)
-        air += 0.55 * prox
+    if dilution > 1.0:
+        # Well-mixed dilution of the excess above outdoor air. The fan flow that
+        # reaches the room is CAPTURE_EFF of its rated flow — an assumption to
+        # be replaced by a tracer measurement, not a fitted result.
+        temp = AMBIENT_C + (temp - AMBIENT_C) / dilution
+        pm = PM_OUT + (pm - PM_OUT) / dilution
+        co2 = CO2_OUT + (co2 - CO2_OUT) / dilution
+        air += 0.35
     return {
         "temp_c": round(temp, 1),
         "airspeed_ms": round(air, 2),
@@ -263,8 +297,11 @@ def report(project_id: str) -> dict | None:
     volume = area * float(scene.get("ceiling_height") or 6.0)
 
     nodes = _sensor_nodes(scene)
-    baseline = {n["id"]: _readings(scene, n, [], 0.0) for n in nodes}
+    baseline = {n["id"]: _readings(scene, n) for n in nodes}
     hotspots = sorted(nodes, key=lambda n: baseline[n["id"]]["exposure"], reverse=True)[:3]
+
+    door_q, door_count = _door_flow(scene)
+    fan_q = CAPTURE_EFF * FAN_M3H / 3600.0
 
     # One extract fan per room whose worst sensor is over the trigger, worst first.
     per_zone: dict[str, list[dict]] = {}
@@ -283,11 +320,16 @@ def report(project_id: str) -> dict | None:
             break
         fans.append((float(node["position"][0]), float(node["position"][2])))
         fan_zones.add(zid)
-    capture = 1.0 if fans else 0.0
-    proposed = {n["id"]: _readings(scene, n, fans, capture) for n in nodes}
 
-    ach_post = round(BASE_ACH + (len(fans) or 1) * FAN_M3H / max(volume, 1.0), 2)
-    ach_base = BASE_ACH
+    dilution: dict[str, float] = {}
+    for zid in fan_zones:
+        qd = door_q.get(zid, 0.0)
+        dilution[zid] = 1.0 + fan_q / max(qd, 0.4 * fan_q)
+    proposed = {
+        n["id"]: _readings(scene, n, dilution.get(n["zone_id"], 1.0)) for n in nodes
+    }
+
+    fan_ach_floor = round(len(fans) * FAN_M3H / max(volume, 1.0), 2)
     inlets, sinks = _hvac(scene)
     hvac_note = (
         f"Existing HVAC in the survey drives the field: {len(inlets)} supply fan(s) as inlets, "
@@ -295,8 +337,7 @@ def report(project_id: str) -> dict | None:
         if inlets or sinks
         else "No existing supply fan or extract duct in the survey — the field starts from cross-draft only."
     )
-    kwh_base = FAN_KW * 1 * RUN_HOURS
-    kwh_post = FAN_KW * (1 + len(fans)) * RUN_HOURS
+    kwh_post = FAN_KW * len(fans) * RUN_HOURS
 
     sensors = []
     for n in nodes:
@@ -320,6 +361,12 @@ def report(project_id: str) -> dict | None:
         b_avg = _avg([baseline[n["id"]] for n in group]) if group else None
         p_avg = _avg([proposed[n["id"]] for n in group]) if group else None
         worst = max(group, key=lambda n: baseline[n["id"]]["exposure"]) if group else None
+        door_ach = (
+            round(door_q.get(zid, 0.0) * 3600.0 / max(zvol, 1.0), 2)
+            if door_count.get(zid, 0) > 0
+            else None
+        )
+        fan_ach = round(FAN_M3H / max(zvol, 1.0), 2) if zid in fan_zones else 0.0
         rooms.append({
             "id": zid,
             "name": zone.get("name") or zid,
@@ -327,10 +374,10 @@ def report(project_id: str) -> dict | None:
             "area_m2": round(zarea, 1),
             "volume_m3": round(zvol),
             "sensors": len(group),
-            "ach_baseline": ach_base,
-            "ach_post": round(
-                ach_base + (1 if zid in fan_zones else 0) * FAN_M3H / max(zvol, 1.0), 2
-            ),
+            "doors": door_count.get(zid, 0),
+            "ach_baseline": door_ach,
+            "ach_added": fan_ach,
+            "ach_post": round(door_ach + fan_ach, 2) if door_ach is not None else None,
             "fans": 1 if zid in fan_zones else 0,
             "baseline": b_avg,
             "post": p_avg,
@@ -354,8 +401,8 @@ def report(project_id: str) -> dict | None:
         "name": hotspots[0]["zone"] if hotspots else "Pilot area",
         "exposure_cut_pct": round((base_avg["exposure_index"] - post_avg["exposure_index"]) / max(base_avg["exposure_index"], 1e-6) * 100, 1),
         "pm_cut_pct": round((base_avg["avg_pm25"] - post_avg["avg_pm25"]) / max(base_avg["avg_pm25"], 1e-6) * 100, 1),
-        "ach_gain_pct": round((ach_post - ach_base) / ach_base * 100, 1),
         "temp_drop_c": round(base_avg["avg_temp_c"] - post_avg["avg_temp_c"], 1),
+        "fans": len(fans),
     }
 
     return {
@@ -365,8 +412,9 @@ def report(project_id: str) -> dict | None:
         "room": {
             "area_m2": round(area, 1),
             "volume_m3": round(volume),
-            "ach_baseline": ach_base,
-            "ach_post": ach_post,
+            "ach_baseline": None,
+            "ach_post": None,
+            "ach_added": fan_ach_floor,
         },
         "sensors": sensors,
         "rooms": rooms,
@@ -386,26 +434,30 @@ def report(project_id: str) -> dict | None:
         "baseline": base_avg,
         "post": post_avg,
         "energy": {
-            "fans_baseline": 1,
-            "fans_proposed": 1 + len(fans),
+            "fans_baseline": 0,
+            "fans_proposed": len(fans),
             "fan_kw": FAN_KW,
             "hours_year": RUN_HOURS,
-            "kwh_year_baseline": round(kwh_base),
+            "kwh_year_baseline": 0,
             "kwh_year_post": round(kwh_post),
-            "delta_pct": round((kwh_post - kwh_base) / max(kwh_base, 1) * 100, 1),
+            "delta_pct": None,
             "note": (
-                "Fan energy rises with local extraction. It buys the exposure and ACH gains above; "
-                "the net HVAC effect depends on capture efficiency — meter it before claiming a saving."
+                "Proposed local extraction energy only. Baseline ventilation energy is not metered, "
+                "so no saving is claimed — meter both sides before comparing."
             ),
         },
         "pilot": pilot,
         "flow": field(scene, fans),
         "assumptions": [
             f"Room volume {volume:.0f} m³ from the surveyed footprint × ceiling.",
-            f"Baseline ventilation {ach_base} air changes/hour (natural); proposed adds {len(fans)} local extract fans "
-            f"at {FAN_M3H:.0f} m³/h each.",
+            f"Baseline ACH is estimated from traced doorways with q = ⅓·Cd·W·H^1.5·√(gΔT/T) at an assumed "
+            f"{DOOR_DT:.0f} K indoor-outdoor difference. Rooms without a traced doorway report no baseline. "
+            "This is an estimate, not a measurement.",
+            f"Proposed extraction adds {FAN_M3H:.0f} m³/h per fan; the share that dilutes the room is "
+            f"{CAPTURE_EFF*100:.0f}% (assumed capture efficiency).",
             "Source strengths come from the twin's heat classification (high/medium/low), not from metered machines.",
             hvac_note,
-            "Readings are modelled estimates — physical sensors or an OpenFOAM pilot case replace them before any compliance claim.",
+            "These are model estimates. The measured before/after comes from the sensing testbed "
+            "(MQTT nodes → PostgreSQL), not from this report.",
         ],
     }
