@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { FlowObstacle } from "./flow";
+import type { FlowDevice, FlowObstacle, SolvedFlow } from "./flow";
 import type { PipelineEvent, SceneGraph, Vec3, VentReport, ZoneAlign, WorldModelInfo } from "./types";
 
 type Phase = "loading" | "pipeline" | "viewer";
@@ -10,6 +10,17 @@ export type PointerMode = "none" | "locked" | "drag";
 export interface ZoneEntry {
   position: Vec3;
   yaw: number;
+}
+
+/** Air at the walker's feet, sampled from the solved field. */
+export interface WalkerReading {
+  x: number;
+  z: number;
+  speed: number;
+  zoneId: string | null;
+  zoneName: string | null;
+  share: number | null;
+  nearDevice: { id: string; kind: "supply" | "extract"; dist: number } | null;
 }
 
 interface ProjectState {
@@ -33,6 +44,19 @@ interface ProjectState {
   flowMode: "particles" | "streamlines";
   placing: boolean;
   placedObstacles: FlowObstacle[];
+  devices: FlowDevice[];
+  solved: SolvedFlow | null;
+  advisorOpen: boolean;
+  doorPanel: boolean;
+  assetPanel: boolean;
+  /** true = that door is shut. Empty map means every traced door is open. */
+  closedDoors: Record<string, boolean>;
+  planOpen: boolean;
+  focusZone: string | null;
+  /** The advisor's un-applied suggestion, drawn as a ghost in 3D. */
+  proposed: { device: import("./flow").FlowDevice; note: string } | null;
+  thresholdMs: number;
+  walker: WalkerReading | null;
   nearSensor: string | null;
   setScene: (scene: SceneGraph) => void;
   setPhase: (phase: Phase) => void;
@@ -59,6 +83,20 @@ interface ProjectState {
   setPlacing: (placing: boolean) => void;
   addObstacle: (obstacle: FlowObstacle) => void;
   clearObstacles: () => void;
+  addDevice: (device: FlowDevice) => void;
+  removeDevice: (id: string) => void;
+  clearDevices: () => void;
+  setSolved: (solved: SolvedFlow | null) => void;
+  setAdvisorOpen: (open: boolean) => void;
+  setDoorPanel: (open: boolean) => void;
+  setAssetPanel: (open: boolean) => void;
+  toggleDoor: (id: string) => void;
+  setAllDoors: (closed: boolean) => void;
+  togglePlan: () => void;
+  setFocusZone: (id: string | null) => void;
+  setProposed: (proposed: ProjectState["proposed"]) => void;
+  setThresholdMs: (ms: number) => void;
+  setWalker: (walker: WalkerReading | null) => void;
   setNearSensor: (id: string | null) => void;
   reset: () => void;
 }
@@ -84,6 +122,17 @@ export const useProjectStore = create<ProjectState>((set) => ({
   flowMode: "streamlines",
   placing: false,
   placedObstacles: [],
+  devices: [],
+  solved: null,
+  advisorOpen: false,
+  doorPanel: false,
+  assetPanel: false,
+  closedDoors: {},
+  planOpen: false,
+  focusZone: null,
+  proposed: null,
+  thresholdMs: 0.25,
+  walker: null,
   nearSensor: null,
   setScene: (scene) => set({ scene }),
   setPhase: (phase) => set({ phase }),
@@ -145,6 +194,32 @@ export const useProjectStore = create<ProjectState>((set) => ({
   addObstacle: (obstacle) =>
     set((s) => ({ placedObstacles: [...s.placedObstacles, obstacle] })),
   clearObstacles: () => set({ placedObstacles: [] }),
+  addDevice: (device) => set((s) => ({ devices: [...s.devices, device] })),
+  removeDevice: (id) => set((s) => ({ devices: s.devices.filter((d) => d.id !== id) })),
+  clearDevices: () => set({ devices: [] }),
+  setSolved: (solved) => set({ solved }),
+  setAdvisorOpen: (advisorOpen) => set({ advisorOpen }),
+  setDoorPanel: (doorPanel) => set({ doorPanel }),
+  setAssetPanel: (assetPanel) => set({ assetPanel }),
+  toggleDoor: (id) =>
+    set((s) => {
+      const closedDoors = { ...s.closedDoors };
+      if (closedDoors[id]) delete closedDoors[id];
+      else closedDoors[id] = true;
+      return { closedDoors };
+    }),
+  setAllDoors: (closed) =>
+    set((s) => {
+      if (!closed) return { closedDoors: {} };
+      const closedDoors: Record<string, boolean> = {};
+      for (const d of s.scene?.doors ?? []) closedDoors[d.id] = true;
+      return { closedDoors };
+    }),
+  togglePlan: () => set((s) => ({ planOpen: !s.planOpen })),
+  setFocusZone: (focusZone) => set({ focusZone }),
+  setProposed: (proposed) => set({ proposed }),
+  setThresholdMs: (thresholdMs) => set({ thresholdMs }),
+  setWalker: (walker) => set({ walker }),
   setNearSensor: (nearSensor) => set((s) => (s.nearSensor === nearSensor ? s : { nearSensor })),
   reset: () =>
     set({
@@ -168,6 +243,17 @@ export const useProjectStore = create<ProjectState>((set) => ({
       flowMode: "streamlines",
       placing: false,
       placedObstacles: [],
+      devices: [],
+      solved: null,
+      advisorOpen: false,
+      doorPanel: false,
+      assetPanel: false,
+      closedDoors: {},
+      planOpen: false,
+      focusZone: null,
+          proposed: null,
+      thresholdMs: 0.25,
+      walker: null,
       nearSensor: null,
     }),
 }));

@@ -9,7 +9,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, W
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import config, db, orchestrator, vent, video
+from . import assets, config, db, orchestrator, vent, video
 from .hub import hub
 from .models import ProjectCreate, VideoSplitRequest, ZoneAlignRequest
 
@@ -295,6 +295,13 @@ async def start_run(project_id: str):
         raise HTTPException(400, "Upload a floor plan before running the pipeline")
     if orchestrator.is_running(project_id):
         raise HTTPException(409, "A reconstruction is already running")
+    twin = db.get_resource(f"twin-{project_id}") or {}
+    if "vector" in str((twin.get("meta") or {}).get("source", "")):
+        raise HTTPException(
+            409,
+            "This twin was traced from the CAD plan; a photo run would replace it. "
+            "Create a new project to reconstruct from photos.",
+        )
     run = db.create_run(project_id)
     project.update({"status": "running"})
     db.put_resource("FacilityProject", project_id, project, project_id)
@@ -310,6 +317,31 @@ def get_scene(project_id: str):
     if not twin:
         raise HTTPException(404, "No reconstructed twin yet")
     return twin
+
+
+@app.get("/api/assets")
+def asset_library(project_id: str | None = None):
+    """The machine library behind every twin, with placements counted per plant."""
+    rows = db.list_assets()
+    counts: dict[str, dict] = {}
+    if project_id:
+        _project_or_404(project_id)
+        twin = db.get_resource(f"twin-{project_id}") or {}
+        for o in twin.get("objects", []):
+            c = counts.setdefault(o.get("category", "machine"), {"units": 0, "drawn": 0, "label": 0})
+            c["units"] += 1
+            c["drawn" if o.get("fit") == "drawn" else "label"] += 1
+    return {
+        "assets": [
+            {**r, "units": counts.get(r["id"], {}).get("units", 0),
+             "drawn": counts.get(r["id"], {}).get("drawn", 0),
+             "label": counts.get(r["id"], {}).get("label", 0)}
+            for r in rows
+        ],
+        "source": assets.SOURCE,
+        "license": assets.LICENSE,
+        "total": sum(c["units"] for c in counts.values()),
+    }
 
 
 @app.get("/api/projects/{project_id}/vent")

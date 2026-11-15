@@ -86,8 +86,14 @@ async def run_pipeline(project: dict, run_id: str) -> None:
             "floorplan_bytes": _read(floorplan["path"]),
             "photos": [(p.get("area_label") or "Auto", p["mime"], _read(p["path"])) for p in photos[:8]],
         }
+        sem = asyncio.Semaphore(2)  # free-tier Gemini quotas dislike six at once
+
+        async def _guarded(team: dict):
+            async with sem:
+                return await _run_team(team, ctx, pid, run_id)
+
         results = await asyncio.gather(
-            *[_run_team(t, ctx, pid, run_id) for t in TEAMS],
+            *[_guarded(t) for t in TEAMS],
             return_exceptions=False,
         )
         findings = [f for f in results if f.confidence > 0]

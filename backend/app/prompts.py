@@ -9,14 +9,17 @@ COORDINATE CONVENTION
 WHAT TO EXTRACT
 1. footprint: outer boundary of the main facility floor as a polygon.
 2. walls: every interior and exterior wall as a CENTERLINE segment (a -> b). Direction matters: `openings.offset` is the fraction along the wall measured from `a` toward `b`.
-3. openings on each wall: doors (including roll-up/sectional doors), windows, wall vents, and open passages. Provide offset and width as FRACTIONS of the wall length, and height/sill in METERS (door ~2.1, roll-up door ~4.0, window sill ~1.2, wall vent sill ~3.0). Use "opening" for open passages with no door.
+3. openings on each wall: doors (including roll-up/sectional doors), windows, wall vents, and open passages. Provide offset and width as FRACTIONS of the wall length, and height/sill in METERS (door ~2.1, roll-up door ~4.0, window sill ~1.2, wall vent sill ~3.0). `type` must be exactly one of "door", "window", "vent", "opening" — a roll-up door is type "door" with height 4.0; use "opening" for open passages with no door.
 4. zones: named functional areas (Production, Storage, Loading Dock, Office, Aisle, Maintenance, etc.) as polygons inside the footprint.
 5. dimension_labels: any printed dimension strings you can read (e.g. "24.0 m"). If a dimension scale is visible, mention it in notes.
 6. ceiling_height_m: estimate from any text or typical industrial construction if noted.
 7. notes: anything ambiguous, e.g. multiple sheets, cropped walls, unreadable text.
 
 QUALITY RULES
-- Extract every wall you can see, including partitions. Aim for 4-40 walls and 2-8 zones.
+- Extract every wall you can see, including partitions. Aim for 8-40 walls; a dense plant sheet usually has 20+.
+- Give every fully enclosed room its own zone: use 3-16 zones for a large plant. Only merge open bays of one big hall.
+- Use room names printed on the drawing when readable. If a room is unlabeled, name it by function ("Pump Room", "Boiler Room") — never number them.
+- Trace only partitions you can actually see. Do not tile the plan into an even grid of "Area 1..N" bays that are not drawn.
 - Walls must roughly align with the footprint edges and zone boundaries.
 - If the image is a photo of a printed plan, still extract the plan geometry, not the room around it.
 - Do not invent zones that are not drawn.
@@ -60,16 +63,16 @@ EXTRACTION RULES
 - notes: observations useful for ventilation planning (dead zones, blocked airflow, dust, openings, obstructions), and any disagreement with the floor plan.
 
 Return ONLY JSON:
-{
+{{
   "team": "{team_id}",
   "summary": "one or two sentences",
   "objects": [
-    {"label":"CNC mill","category":"machine","zone":"Production","wall":"north",
-     "size_hint":"2.5m x 1.5m","heat":"medium","confidence":0.8}
+    {{"label":"CNC mill","category":"machine","zone":"Production","wall":"north",
+     "size_hint":"2.5m x 1.5m","heat":"medium","confidence":0.8}}
   ],
   "notes": ["..."],
   "confidence": 0.75
-}
+}}
 If you find nothing relevant, return empty objects and explain in summary."""
 
 
@@ -135,7 +138,7 @@ CSE_PROMPT = """You are the Consensus Synthesis Engine (CSE) for a facility digi
 
 INPUTS (JSON in the user message)
 - project: facility name/type, width_m (footprint X extent), ceiling_m.
-- floorplan: surveyed footprint polygon, walls (with metric openings), zones — already converted to meters. Coordinate space: X right, Z "down" on the plan, Y up. The footprint fits inside [0,width] x [0,depth].
+- floorplan: surveyed footprint polygon, zone polygons (meters) and wall_count — already correct. Coordinate space: X right, Z "down" on the plan, Y up. The footprint fits inside [0,width] x [0,depth].
 - findings: six agent reports. Each object has label/category/zone/wall/size_hint/heat/confidence.
 - candidate vent objects: fan/hvac/duct objects may come from any team.
 
@@ -154,14 +157,9 @@ Produce the scene graph:
 5. vent_candidates: 3-6 positions for new fans: perimeter walls or dead-end corners, facing into the space (facing = yaw radians such that +Z rotated by facing points inward). Reason strings must reference observed conditions.
 6. meta: {"summary": "...", "key_risks": ["..."], "recommended_next_step": "..."}.
 
-Return ONLY JSON exactly matching:
+Return ONLY JSON exactly matching this schema. footprint, ceiling_height, zones, walls and spawn are OPTIONAL — omit them, they are copied from the survey:
 {
   "version":"1.0","units":"m",
-  "footprint":[[x,z],...],
-  "ceiling_height":6.0,
-  "zones":[{"id":"zone-1","name":"Production","kind":"production","polygon":[[x,z],...],"ceiling":6.0}],
-  "walls":[{"id":"w-1","a":[x,z],"b":[x,z],"height":6.0,"thickness":0.2,
-            "openings":[{"type":"door","start":1.2,"width":1.5,"height":2.1,"sill":0}]}],
   "objects":[{"id":"obj-1","label":"CNC mill","category":"machine","position":[8,0.9,4],
               "rotation_y":1.5708,"size":[2.5,1.8,1.5],"color":"#64748b","heat":"medium",
               "confidence":0.85,"source":"equipment"}],

@@ -43,8 +43,11 @@ export default function SensorCard() {
   const nearSensor = useProjectStore((s) => s.nearSensor);
   const setNearSensor = useProjectStore((s) => s.setNearSensor);
   const openPanel = useProjectStore((s) => s.setVentPanel);
+  const locked = useProjectStore((s) => s.locked);
   const sensor = vent?.sensors.find((s) => s.id === nearSensor) ?? null;
-  if (!sensor || !vent) return null;
+  // In the walkthrough the card at the walker's feet matters more than the
+  // sensor it happens to pass.
+  if (!sensor || !vent || locked) return null;
 
   const b: VentReading = sensor.baseline;
   const p: VentReading = sensor.post;

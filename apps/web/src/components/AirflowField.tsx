@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { useProjectStore } from "@/lib/store";
 import { isBlocked, sampleSolved, type SolvedFlow } from "@/lib/flow";
 
-const COUNT = 520;
+const COUNT = 1200;
 
 /** Seeds a steady stream of particles through the modelled flow field. */
 function seed(flow: SolvedFlow, arr: Float32Array, i: number) {
@@ -21,9 +21,9 @@ function seed(flow: SolvedFlow, arr: Float32Array, i: number) {
   }
 }
 
+/** Tracer particles: they keep moving in both line and dot mode, so the field never looks frozen. */
 export default function AirflowField({ flow }: { flow: SolvedFlow }) {
   const show = useProjectStore((s) => s.showFlow);
-  const mode = useProjectStore((s) => s.flowMode);
   const attrRef = useRef<THREE.BufferAttribute>(null);
   const positions = useMemo(() => {
     const arr = new Float32Array(COUNT * 3);
@@ -31,9 +31,24 @@ export default function AirflowField({ flow }: { flow: SolvedFlow }) {
     return arr;
   }, [flow]);
   const age = useRef(new Float32Array(COUNT).map(() => Math.random() * 6));
+  // Soft round sprite: square points read as rendering glitches from above.
+  const sprite = useMemo(() => {
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    if (!g) return null;
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, "rgba(255,255,255,1)");
+    grd.addColorStop(0.35, "rgba(255,255,255,0.55)");
+    grd.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }, []);
 
   useFrame((_, rawDt) => {
-    if (!show || mode !== "particles" || !attrRef.current) return;
+    if (!show || !attrRef.current) return;
     const dt = Math.min(rawDt, 0.05);
     const arr = attrRef.current.array as Float32Array;
     for (let i = 0; i < COUNT; i++) {
@@ -59,17 +74,19 @@ export default function AirflowField({ flow }: { flow: SolvedFlow }) {
     attrRef.current.needsUpdate = true;
   });
 
-  if (!show || mode !== "particles") return null;
+  if (!show) return null;
   return (
     <points frustumCulled={false}>
       <bufferGeometry>
         <bufferAttribute ref={attrRef} attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <pointsMaterial
-        size={0.14}
+        map={sprite ?? undefined}
+        alphaTest={0.01}
+        size={0.1}
         color="#7fe3ff"
         transparent
-        opacity={0.5}
+        opacity={0.6}
         depthWrite={false}
         blending={THREE.AdditiveBlending}
         sizeAttenuation

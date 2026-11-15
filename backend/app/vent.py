@@ -168,8 +168,42 @@ def _avg(items: list[dict]) -> dict:
     }
 
 
+FAN_FACE_MS = 1.7
+FAN_RADIUS_M = 2.6
+DUCT_PULL_MS = 0.9
+DUCT_RADIUS_M = 3.0
+
+
+def _into_room(scene: dict, x: float, z: float) -> tuple[float, float]:
+    """A supply fan blows away from its wall, toward the middle of its room."""
+    for zone in scene.get("zones") or []:
+        if _inside(zone.get("polygon") or [], x, z):
+            cx, cz = _centroid(zone.get("polygon") or [])
+            d = math.hypot(cx - x, cz - z)
+            if d > 0.5:
+                return ((cx - x) / d, (cz - z) / d)
+    return (0.0, -1.0)
+
+
+def _hvac(scene: dict) -> tuple[list, list]:
+    """Existing supply fans push air in; extract ducts pull it out."""
+    inlets: list[tuple[tuple[float, float], float, float]] = []
+    sinks: list[tuple[tuple[float, float], float, float]] = []
+    for obj in scene.get("existing_ventilation") or []:
+        cat = str(obj.get("category") or "").lower()
+        p = obj.get("position") or [0, 0, 0]
+        x, z = float(p[0]), float(p[2])
+        if cat in ("fan", "blower", "supply"):
+            dx, dz = _into_room(scene, x, z)
+            inlets.append(((x, z), dx, dz))
+        elif cat in ("duct", "extract", "extractor", "hood"):
+            yaw = float(obj.get("rotation_y") or 0.0)
+            sinks.append(((x, z), -math.sin(yaw), -math.cos(yaw)))
+    return inlets, sinks
+
+
 def field(scene: dict, fans: list[tuple[float, float]], nx: int = 56, nz: int = 32) -> dict:
-    """Coarse steady field: cross-draft + machine plumes + extraction fans."""
+    """Coarse steady field: cross-draft + machine plumes + existing fans/ducts + extraction fans."""
     fp = scene.get("footprint") or [[0, 0], [10, 0], [10, 10], [0, 10]]
     xs = [p[0] for p in fp]
     zs = [p[1] for p in fp]
@@ -177,11 +211,14 @@ def field(scene: dict, fans: list[tuple[float, float]], nx: int = 56, nz: int = 
     u = [[0.0] * nx for _ in range(nz)]
     w = [[0.0] * nx for _ in range(nz)]
     srcs = [s for s in _sources(scene) if s["heat"] != "low"]
+    inlets, sinks = _hvac(scene)
     jets = []
     for vc in scene.get("vent_candidates") or []:
         p = vc.get("position") or [0, 0, 0]
         yaw = float(vc.get("facing") or 0.0)
         jets.append(((p[0], p[2]), 1.3, -math.sin(yaw), -math.cos(yaw), 2.6))
+    for (sx, sz), dx, dz in inlets:
+        jets.append(((sx, sz), FAN_FACE_MS, dx, dz, FAN_RADIUS_M))
     for f in fans:
         jets.append((f, 1.9, 0.0, -1.0, 2.2))
     for iz in range(nz):
@@ -194,6 +231,12 @@ def field(scene: dict, fans: list[tuple[float, float]], nx: int = 56, nz: int = 
                 g = mag * math.exp(-(d * d) / (2.0 * rad * rad))
                 vx += dx * g
                 vz += dz * g
+            for (sx, sz), ax, az in sinks:
+                d = math.hypot(x - sx, z - sz)
+                dd = max(d, 0.35)
+                g = DUCT_PULL_MS * math.exp(-(d * d) / (2.0 * DUCT_RADIUS_M * DUCT_RADIUS_M))
+                vx += (-(x - sx) / dd * 0.75 + ax * 0.25) * g
+                vz += (-(z - sz) / dd * 0.75 + az * 0.25) * g
             for src in srcs:
                 d = _dist((x, z), src["position"])
                 g = {"high": 0.55, "medium": 0.32, "low": 0.15}[src["heat"]] * math.exp(-d / 3.2)
@@ -245,6 +288,13 @@ def report(project_id: str) -> dict | None:
 
     ach_post = round(BASE_ACH + (len(fans) or 1) * FAN_M3H / max(volume, 1.0), 2)
     ach_base = BASE_ACH
+    inlets, sinks = _hvac(scene)
+    hvac_note = (
+        f"Existing HVAC in the survey drives the field: {len(inlets)} supply fan(s) as inlets, "
+        f"{len(sinks)} extract duct(s) as sinks."
+        if inlets or sinks
+        else "No existing supply fan or extract duct in the survey — the field starts from cross-draft only."
+    )
     kwh_base = FAN_KW * 1 * RUN_HOURS
     kwh_post = FAN_KW * (1 + len(fans)) * RUN_HOURS
 
@@ -355,6 +405,7 @@ def report(project_id: str) -> dict | None:
             f"Baseline ventilation {ach_base} air changes/hour (natural); proposed adds {len(fans)} local extract fans "
             f"at {FAN_M3H:.0f} m³/h each.",
             "Source strengths come from the twin's heat classification (high/medium/low), not from metered machines.",
+            hvac_note,
             "Readings are modelled estimates — physical sensors or an OpenFOAM pilot case replace them before any compliance claim.",
         ],
     }

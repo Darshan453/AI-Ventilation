@@ -1,10 +1,13 @@
 """Layer 1/2: vision extraction (Gemini) and agent team execution."""
 
+import logging
 import math
 
 from . import config, llm, prompts
 from .models import FloorPlanModel, Opening, ObservedObject, TeamFindings, Vec2, Wall, Zone
 from .prompts import TEAMS
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- floor plan
 
@@ -137,8 +140,9 @@ async def analyze_floorplan(image: bytes, mime: str) -> tuple[FloorPlanModel, st
         )
         fp = FloorPlanModel.model_validate(raw)
         return _normalize_floorplan(fp), "gemini"
-    except Exception:
+    except Exception as exc:
         # A malformed plan would break the whole twin; fall back to the survey mock.
+        log.warning("floorplan survey fell back to mock: %s: %s", type(exc).__name__, exc)
         return mock_floorplan(), "mock"
 
 

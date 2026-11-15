@@ -1,4 +1,5 @@
 import type { SceneGraph, VentFlow, WorldWall } from "./types";
+import { doorAxis, type DoorFlow } from "./doorflow";
 
 /** A box the airflow has to go around, in plan meters. */
 export interface FlowObstacle {
@@ -7,21 +8,52 @@ export interface FlowObstacle {
   halfW: number;
   halfD: number;
   rot: number;
+  /** Racks the user dropped: near-total shadow behind them, like a real blocker. */
+  placed?: boolean;
+}
+
+/** A proposed fan or extract the advisor can place and test. */
+export interface FlowDevice {
+  id: string;
+  kind: "supply" | "extract";
+  x: number;
+  z: number;
+  yaw: number;
 }
 
 export interface SolvedFlow extends VentFlow {
   blocked: boolean[][];
+  /** Walls and obstacle footprints only — no rack shadow. */
+  solid: boolean[][];
+  /** Depth of a dropped rack's shadow, 0..1. */
+  shadow: number[][];
   speed: number[][];
   maxSpeed: number;
 }
+
+const SUPPLY_MS = 1.7;
+const SUPPLY_RADIUS = 2.6;
+const EXTRACT_MS = 0.9;
+const EXTRACT_RADIUS = 3.0;
+const EXTRACT_WAKE_RELIEF = 0.85;
+const EXTRACT_RELIEF_RADIUS = 2.8;
 
 const DEFLECT_RADIUS = 2.2;
 const DEFLECT_STRENGTH = 0.95;
 const WAKE_LENGTH = 4.5;
 const WAKE_DEPTH = 0.7;
+// A dropped rack is the demo's proof: a long, near-total shadow, sharper at the edges.
+const PLACED_WAKE_LENGTH = 9;
+const PLACED_WAKE_DEPTH = 0.97;
+const PLACED_SPAN_BONUS = 1.0;
+// Shadow deeper than this is a no-flow zone: streamlines and tracers stay out.
+const PLACED_DEAD_SHADOW = 0.55;
 
 const OBSTACLE_CATEGORIES = new Set([
   "machine", "workbench", "rack", "tank", "column", "vehicle", "electrical", "waste",
+  "reactor", "boiler", "furnace", "cooling_tower", "clarifier", "scrubber",
+  "bag_filter", "cyclone", "dryer", "centrifuge", "filter_press", "pump", "fan",
+  "chiller", "transformer", "generator", "panel",
 ]);
 
 export function obstaclesFromScene(scene: SceneGraph): FlowObstacle[] {
@@ -62,6 +94,8 @@ export function solveFlow(
   flow: VentFlow,
   obstacles: FlowObstacle[],
   walls: WorldWall[] = [],
+  devices: FlowDevice[] = [],
+  doors: DoorFlow[] = [],
 ): SolvedFlow {
   const { nx, nz, min_x, max_x, min_z, max_z } = flow;
   const dx = (max_x - min_x) / (nx - 1);
@@ -69,6 +103,24 @@ export function solveFlow(
   const u: number[][] = [];
   const w: number[][] = [];
   const blocked: boolean[][] = [];
+  const solid: boolean[][] = [];
+  // Depth of each dropped rack's shadow, applied after smoothing so it stays crisp.
+  const shadow: number[][] = Array.from({ length: nz }, () => new Array<number>(nx).fill(0));
+
+  // A closed door is a solid in the field; the same opening is passable when
+  // its leaf is open. Doors with no wall line under them get their own barrier.
+  const closedIds = new Set(doors.filter((d) => !d.open).map((d) => d.id));
+  const barriers = doors
+    .filter((d) => !d.open)
+    .map((d) => {
+      const [ax, az] = doorAxis(d);
+      const h = d.width / 2;
+      return {
+        ax: d.mid[0] - ax * h, az: d.mid[1] - az * h,
+        bx: d.mid[0] + ax * h, bz: d.mid[1] + az * h,
+        thickness: 0.16,
+      };
+    });
 
   const wallBlocked = (x: number, z: number): boolean => {
     for (const wall of walls) {
@@ -89,9 +141,20 @@ export function solveFlow(
           (o.type === "door" || o.type === "opening") &&
           o.sill < 1.0 &&
           s > o.start - 0.15 &&
-          s < o.start + o.width + 0.15,
+          s < o.start + o.width + 0.15 &&
+          (!o.door_id || !closedIds.has(o.door_id)),
       );
       if (!inDoor) return true;
+    }
+    for (const b of barriers) {
+      const len = Math.hypot(b.bx - b.ax, b.bz - b.az);
+      if (len < 0.2) continue;
+      const ux = (b.bx - b.ax) / len;
+      const uz = (b.bz - b.az) / len;
+      const s = (x - b.ax) * ux + (z - b.az) * uz;
+      if (s < -0.3 || s > len + 0.3) continue;
+      const lateral = Math.abs(-ux * (z - b.az) + uz * (x - b.ax));
+      if (lateral < b.thickness / 2 + Math.max(dx, dz) * 0.75) return true;
     }
     return false;
   };
@@ -100,14 +163,56 @@ export function solveFlow(
     u[iz] = [];
     w[iz] = [];
     blocked[iz] = [];
+    solid[iz] = [];
     const z = min_z + iz * dz;
     for (let ix = 0; ix < nx; ix++) {
       const x = min_x + ix * dx;
       const inside =
         wallBlocked(x, z) || obstacles.some((o) => distanceToObstacle(x, z, o) <= 0);
       blocked[iz][ix] = inside;
-      u[iz][ix] = inside ? 0 : flow.u[iz][ix];
-      w[iz][ix] = inside ? 0 : flow.w[iz][ix];
+      solid[iz][ix] = inside;
+      if (inside) {
+        u[iz][ix] = 0;
+        w[iz][ix] = 0;
+        continue;
+      }
+      let cu = flow.u[iz][ix];
+      let cw = flow.w[iz][ix];
+      // Proposed supply fans blow in, proposed extracts pull — same shape as the
+      // survey's own HVAC, so a suggestion is tested on the field it will drive.
+      for (const d of devices) {
+        const dist = Math.hypot(x - d.x, z - d.z);
+        if (d.kind === "supply") {
+          const g = SUPPLY_MS * Math.exp(-(dist * dist) / (2 * SUPPLY_RADIUS * SUPPLY_RADIUS));
+          cu += -Math.sin(d.yaw) * g;
+          cw += -Math.cos(d.yaw) * g;
+        } else {
+          const dd = Math.max(dist, 0.35);
+          const g = EXTRACT_MS * Math.exp(-(dist * dist) / (2 * EXTRACT_RADIUS * EXTRACT_RADIUS));
+          cu += (-(x - d.x) / dd * 0.75 + -Math.sin(d.yaw) * 0.25) * g;
+          cw += (-(z - d.z) / dd * 0.75 + -Math.cos(d.yaw) * 0.25) * g;
+        }
+      }
+      // Open doorways carry a two-way buoyancy exchange: warm air leaves on one
+      // lane, cool air enters on the other. The lanes offset across the wall so
+      // the pair does not cancel to zero on the grid.
+      for (const d of doors) {
+        if (!d.open || d.q_m3h <= 0 || d.speed <= 0.02) continue;
+        const dirx = d.n[0] * d.warmSign;
+        const dirz = d.n[1] * d.warmSign;
+        const px = -dirz;
+        const pz = dirx;
+        for (const sgn of [1, -1] as const) {
+          const cx = d.mid[0] - dirx * 0.55 * sgn + px * 0.2 * sgn;
+          const cz = d.mid[1] - dirz * 0.55 * sgn + pz * 0.2 * sgn;
+          const dist = Math.hypot(x - cx, z - cz);
+          const g = d.speed * Math.exp(-(dist * dist) / (2 * 1.0 * 1.0));
+          cu += dirx * g * sgn;
+          cw += dirz * g * sgn;
+        }
+      }
+      u[iz][ix] = cu;
+      w[iz][ix] = cw;
     }
   }
 
@@ -119,13 +224,16 @@ export function solveFlow(
     const mag = Math.hypot(bu, bw) || 1;
     const fd = [bu / mag, bw / mag];
     const reach = Math.max(o.halfW, o.halfD) + DEFLECT_RADIUS;
+    const wakeLen = o.placed ? PLACED_WAKE_LENGTH : WAKE_LENGTH;
+    const wakeDepth = o.placed ? PLACED_WAKE_DEPTH : WAKE_DEPTH;
+    const spanBonus = o.placed ? PLACED_SPAN_BONUS : 0.9;
 
     for (let iz = 0; iz < nz; iz++) {
       const z = min_z + iz * dz;
       for (let ix = 0; ix < nx; ix++) {
         if (blocked[iz][ix]) continue;
         const x = min_x + ix * dx;
-        if (Math.abs(x - o.x) > reach + WAKE_LENGTH || Math.abs(z - o.z) > reach + WAKE_LENGTH) continue;
+        if (Math.abs(x - o.x) > reach + wakeLen || Math.abs(z - o.z) > reach + wakeLen) continue;
         const d = distanceToObstacle(x, z, o);
         if (d < 1e-3) continue;
 
@@ -152,8 +260,14 @@ export function solveFlow(
         const along = (x - o.x) * fd[0] + (z - o.z) * fd[1];
         const lateral = Math.abs(-fd[0] * (z - o.z) + fd[1] * (x - o.x));
         const halfSpan = o.halfW * Math.abs(fd[1]) + o.halfD * Math.abs(fd[0]);
-        if (along > 0 && along < WAKE_LENGTH && lateral < halfSpan + 0.9) {
-          const depth = WAKE_DEPTH * Math.exp(-along / 2.2) * (1 - lateral / (halfSpan + 0.9));
+        if (along > 0 && along < wakeLen && lateral < halfSpan + spanBonus) {
+          const edge = 1 - lateral / (halfSpan + spanBonus);
+          if (o.placed) {
+            const flat = Math.pow(Math.max(0, edge), 0.4);
+            shadow[iz][ix] = Math.max(shadow[iz][ix], wakeDepth * Math.pow(1 - along / wakeLen, 0.55) * flat);
+            continue;
+          }
+          const depth = wakeDepth * Math.exp(-along / 2.2) * edge;
           const swirl = Math.sign(-fd[0] * (z - o.z) + fd[1] * (x - o.x)) * 0.12 * depth;
           u[iz][ix] = u[iz][ix] * (1 - depth) - fd[1] * swirl;
           w[iz][ix] = w[iz][ix] * (1 - depth) + fd[0] * swirl;
@@ -185,13 +299,40 @@ export function solveFlow(
     }
   }
 
+  const extracts = devices.filter((d) => d.kind === "extract");
+  for (let iz = 0; iz < nz; iz++) {
+    const z = min_z + iz * dz;
+    for (let ix = 0; ix < nx; ix++) {
+      let s = shadow[iz][ix];
+      if (s <= 0) continue;
+      // An extract standing in a rack's wake pulls air through it, so the
+      // shadow thins out where the duct is — the effect the advisor sells.
+      if (extracts.length) {
+        const x = min_x + ix * dx;
+        let relief = 0;
+        for (const d of extracts) {
+          const dist = Math.hypot(x - d.x, z - d.z);
+          relief = Math.max(
+            relief,
+            Math.exp(-(dist * dist) / (2 * EXTRACT_RELIEF_RADIUS * EXTRACT_RELIEF_RADIUS)),
+          );
+        }
+        s *= 1 - EXTRACT_WAKE_RELIEF * relief;
+      }
+      shadow[iz][ix] = s;
+      u[iz][ix] *= 1 - s;
+      w[iz][ix] *= 1 - s;
+      if (s >= PLACED_DEAD_SHADOW) blocked[iz][ix] = true;
+    }
+  }
+
   const speed: number[][] = u.map((row, iz) => row.map((cu, ix) => Math.hypot(cu, w[iz][ix])));
   const flat = speed.flat().sort((a, b) => a - b);
   // Legend top = 95th percentile, so a single fan jet doesn't flatten the scale.
   const maxSpeed = flat[Math.floor(flat.length * 0.95)] ?? 0;
 
   return {
-    nx, nz, min_x, max_x, min_z, max_z, u, w, blocked, speed,
+    nx, nz, min_x, max_x, min_z, max_z, u, w, blocked, solid, shadow, speed,
     maxSpeed: Math.max(0.4, maxSpeed),
   };
 }

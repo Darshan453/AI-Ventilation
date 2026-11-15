@@ -36,6 +36,8 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1")
+# Any OpenAI-compatible endpoint (Groq, vLLM, Ollama) can drive the consensus pass.
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "").strip()
 
 # "procedural" builds the twin from the fused scene graph.
 # "atlas" uses the World Labs Atlas Developer API for a metric Gaussian splat.

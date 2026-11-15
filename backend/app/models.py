@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ProjectCreate(BaseModel):
@@ -23,6 +23,21 @@ class Opening(BaseModel):
     width: float = 0.1       # fraction of wall length
     height: float = 2.1      # meters (estimate)
     sill: float = 0.0        # meters from floor
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def _map_type(cls, v):
+        # Models like to answer with "roll-up door", "garage door", "glazing"...
+        s = str(v or "").strip().lower()
+        if s in ("door", "window", "vent", "opening"):
+            return s
+        if "vent" in s or "louver" in s:
+            return "vent"
+        if "window" in s or "glass" in s or "glaz" in s:
+            return "window"
+        if "door" in s or "gate" in s or "shutter" in s or "roll" in s:
+            return "door"
+        return "opening"
 
 
 class Wall(BaseModel):

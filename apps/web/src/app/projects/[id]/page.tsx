@@ -8,6 +8,10 @@ import Hud from "@/components/Hud";
 import PipelinePanel from "@/components/PipelinePanel";
 import SensorCard from "@/components/SensorCard";
 import VentPanel from "@/components/VentPanel";
+import FlowAdvisor from "@/components/FlowAdvisor";
+import DoorPanel from "@/components/DoorPanel";
+import AssetPanel from "@/components/AssetPanel";
+import PlanInset from "@/components/PlanInset";
 import ZoneAligner from "@/components/ZoneAligner";
 import ZoneFade from "@/components/ZoneFade";
 import { api, errorMessage, wsUrl } from "@/lib/api";
@@ -185,9 +189,14 @@ export default function ProjectPage() {
           visionModel={String(meta.vision_model ?? "gemini")}
           onBack={() => setPhase("pipeline")}
           onAlign={() => openAligner()}
+          hasPlan={!!planUrl}
         />
+        <PlanInset planUrl={planUrl} />
         <ZoneFade />
         {aligner && <ZoneAligner scene={scene} planUrl={planUrl} projectId={id} />}
+        <FlowAdvisor />
+        <DoorPanel />
+        <AssetPanel projectId={id} />
         <VentPanel />
         <SensorCard />
         {pipelineError && (

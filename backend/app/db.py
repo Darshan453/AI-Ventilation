@@ -71,9 +71,43 @@ def _init(conn: sqlite3.Connection) -> None:
             detail TEXT,
             created_at REAL NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS assets (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            geometry TEXT NOT NULL,
+            source TEXT NOT NULL,
+            license TEXT NOT NULL,
+            created_at REAL NOT NULL
+        );
         """
     )
+    seed_assets(conn)
     conn.commit()
+
+
+def seed_assets(conn: sqlite3.Connection) -> None:
+    from . import assets as library
+
+    now = time.time()
+    for row in library.LIBRARY:
+        conn.execute(
+            "INSERT OR IGNORE INTO assets (id, name, geometry, source, license, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (row["id"], row["name"], row["geometry"], library.SOURCE, library.LICENSE, now),
+        )
+    conn.execute(
+        "UPDATE assets SET source = ?, license = ?",
+        (library.SOURCE, library.LICENSE),
+    )
+
+
+def list_assets() -> list[dict]:
+    with _lock:
+        rows = _connect().execute(
+            "SELECT id, name, geometry, source, license FROM assets ORDER BY name"
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def init() -> None:

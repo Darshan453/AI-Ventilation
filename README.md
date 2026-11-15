@@ -80,6 +80,30 @@ uploading to see area binding in action.
 Everything is streamed over `/ws/projects/{id}`; events are persisted and replayable via
 `GET /api/projects/{id}/events`.
 
+## Airflow advisor (still-air hotspots + placements)
+
+The viewer opens from above so the whole field is readable before you walk. Every change — a rack
+dropped on the floor, a proposed fan or extract — re-solves the steady field in the browser
+(`apps/web/src/lib/flow.ts`) and the numbers below update with it.
+
+`apps/web/src/lib/advisor.ts` turns that field into a decision:
+
+1. **Hotspots.** Each 0.7 m grid cell is compared against a still-air line you can switch between
+   0.15 / 0.25 / 0.40 m/s (0.25 by default: below it, heat and welding fume stop lifting at the work
+   zone in this model). Still air is reported per surveyed room as m² and % of floor, with halos
+   drawn where it sits. A dropped rack's shadow counts as still air.
+2. **Placements.** Around the worst still air the advisor tries a fan or an extract on 8 bearings × 4
+   radii, re-solving each one, and keeps the placement that clears the most (26 placements in the
+   demo survey, ~0.2 s). It reports the room and floor before/after as now/after bars, the number of
+   placements tested, and an indicative 0.75 kW / 3,000 m³/h.
+3. **See it, then apply.** The suggestion appears in the twin as a ghost marker with the predicted
+   drop; `show the proposed spot in 3D` eases the overview camera onto it. `APPLY` installs it
+   (cyan, distinct from the amber rack), re-solves the field and updates the live still-air share.
+   Remove it and the numbers return.
+
+Every figure is modelled on a 56×32 grid at 1 m height. This is a screening estimate, not CFD — one
+measured point should confirm a final layout before anything is bought or moved.
+
 ## API surface
 
 | Method | Path | Purpose |
@@ -112,10 +136,32 @@ The frontend switches to the Spark renderer when a splat is present and falls ba
 geometry on any Atlas error. Splat mode is free-walk inside the captured bounds; wall collision stays
 with the procedural twin until the splat and surveyed plan are co-registered.
 
+### Putting the survey in the twin's own frame
+
+A splat is captured in its own metric frame — the walkthrough path and spawn live in
+`meta.world_model`, which has nothing to do with the millimeters of the uploaded plan. The advisor,
+the hotspots and the fan proposals are all surveyed geometry, so on the raw plan they float in the
+wrong place next to the splat.
+
+`backend/tools/make_twin_survey.py` builds that geometry in the world frame instead:
+
+```bash
+cd backend
+PYTHONPATH=. python tools/make_twin_survey.py --source prj_<atlas-project>
+```
+
+It reads the source project's `world_model` (splat URL, bounds, walk track, spawn, scale), lays a
+footprint, three zones (west bays / mid aisle / dock cross aisle), rack banks, a forklift and a bench
+along the captured aisle, adds dock-end vent candidates and writes a new project tagged
+`scene.meta.twin_frame = true` + `source_project`. Running it again reuses that project. The HUD then
+reads `solved in twin frame`, and walking the splat shows the live speed under your feet. No Atlas
+call, no credits — it only reuses an existing splat.
+
 ## MVP scope
 
-Delivered: upload → Gemini survey → six agent teams → consensus scene graph → first-person walkthrough
-with collision, HUD and ventilation-candidate markers.
+Delivered: upload → Gemini survey → six agent teams → consensus scene graph → top-down airflow map →
+first-person walkthrough with collision, HUD, ventilation-candidate markers, still-air hotspots and
+the placement advisor (fan / extract candidates tested against the solved field).
 
 Phase 2 (next, matching the ventilation problem statement): fan placement/rotation UI, airflow and
 dead-zone analysis, scenario comparison, energy estimates and recommendations. The scene graph already
