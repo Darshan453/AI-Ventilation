@@ -34,7 +34,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) {
     if (err.message.includes("Failed to fetch")) {
-      return `Cannot reach the API at ${API_BASE}. Start the backend with: uvicorn app.main:app --port 8000`;
+      const port = API_BASE.replace(/\/$/, "").split(":").pop() ?? "8000";
+      return `Cannot reach the API at ${API_BASE}. Start the backend with: uvicorn app.main:app --port ${port}`;
     }
     return err.message;
   }

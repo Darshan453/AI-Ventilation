@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useProjectStore } from "@/lib/store";
-import { useSensingPolling, useSensingStore, type SensingNode } from "@/lib/sensing";
+import { useSensingStore, type SensingNode } from "@/lib/sensing";
 
 function fmtMinute(day: number, minute: number) {
   const h = String(Math.floor(minute / 60)).padStart(2, "0");
@@ -36,11 +36,16 @@ function Stat({
         : tone === "bad"
           ? "text-[var(--bad)]"
           : "";
+  const edge =
+    tone === "ok" ? "var(--ok)" : tone === "amber" ? "var(--amber)" : tone === "bad" ? "var(--bad)" : "#64748b";
   return (
-    <div className="panel-soft px-3 py-2">
-      <div className="mono text-[9px] uppercase tracking-[0.14em] text-[var(--faint)]">{label}</div>
-      <div className={`mono mt-1 text-[17px] leading-none ${color}`}>{value}</div>
-      {sub && <div className="mono mt-1 truncate text-[9px] text-[var(--faint)]">{sub}</div>}
+    <div
+      className="panel-soft px-3.5 py-2.5"
+      style={{ borderLeft: `2px solid ${edge}` }}
+    >
+      <div className="mono text-[9px] uppercase tracking-[0.16em] text-[var(--faint)]">{label}</div>
+      <div className={`stat-num mt-1.5 text-[19px] leading-none font-semibold ${color}`}>{value}</div>
+      {sub && <div className="mono mt-1.5 truncate text-[9px] text-[var(--faint)]">{sub}</div>}
     </div>
   );
 }
@@ -58,14 +63,16 @@ function Section({
 }) {
   return (
     <div className="panel p-4">
-      <div className="flex items-baseline justify-between gap-2">
-        <div className="flex items-baseline gap-2">
-          <span className="mono text-[10px] text-[var(--amber)]">{n}</span>
-          <span className="text-[12px] font-semibold">{title}</span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="mono rounded-md border border-[rgba(245,165,36,0.3)] bg-[var(--amber-soft)] px-1.5 py-0.5 text-[9px] text-[var(--amber)]">
+            {n}
+          </span>
+          <span className="text-[13px] font-semibold tracking-tight">{title}</span>
         </div>
         {right}
       </div>
-      <div className="mt-3">{children}</div>
+      <div className="mt-3.5">{children}</div>
     </div>
   );
 }
@@ -74,7 +81,7 @@ function NodeRow({ node, limit }: { node: SensingNode; limit: number }) {
   const before = node.share_before_pct;
   const after = node.share_after_pct;
   return (
-    <div className="mono grid grid-cols-[1.4fr_0.5fr_0.5fr_0.9fr_0.9fr] items-baseline gap-x-2 border-t border-[var(--line-soft)] py-1.5 text-[11px]">
+    <div className="mono -mx-1 grid grid-cols-[1.4fr_0.5fr_0.5fr_0.9fr_0.9fr] items-baseline gap-x-2 rounded-md border-t border-[var(--line-soft)] px-1 py-1.5 text-[11px] transition-colors hover:bg-white/[0.03]">
       <span className="min-w-0">
         <span className="block truncate text-[var(--muted)]">{node.label}</span>
         <span className="block truncate text-[8px] uppercase tracking-wider text-[var(--faint)]">
@@ -111,7 +118,6 @@ export default function SensingPanel() {
   const sendFan = useSensingStore((s) => s.sendFan);
   const sendSim = useSensingStore((s) => s.sendSim);
   const [toast, setToast] = useState<{ ok: boolean; message: string } | null>(null);
-  useSensingPolling(open);
 
   if (!open) return null;
 
@@ -127,16 +133,16 @@ export default function SensingPanel() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#05080b]/95 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#04070b]/93 backdrop-blur-md">
       <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="chip chip-amber">SENSING · TESTBED</span>
             <div>
-              <div className="text-[14px] font-semibold">
+              <div className="text-[17px] font-semibold tracking-tight">
                 Live nodes → MQTT → PostgreSQL → hotspot rule → fan control
               </div>
-              <div className="mono text-[9px] uppercase tracking-[0.16em] text-[var(--faint)]">
+              <div className="mono text-[9.5px] uppercase tracking-[0.18em] text-[var(--faint)]">
                 {state?.pilot.zone_name ?? "pilot zone"} · {state?.nodes.length ?? 0} nodes ·{" "}
                 {state?.pilot.threshold_c ?? 34} °C threshold · simulated readings
               </div>
@@ -344,7 +350,7 @@ export default function SensingPanel() {
                 {state.history.map((h) => (
                   <div
                     key={`${h.day}-${h.shift}`}
-                    className="mono grid grid-cols-[0.7fr_0.6fr_0.9fr_0.9fr_1fr_0.7fr] items-baseline gap-2 border-t border-[var(--line-soft)] py-1.5 text-[11px]"
+                    className="mono -mx-1 grid grid-cols-[0.7fr_0.6fr_0.9fr_0.9fr_1fr_0.7fr] items-baseline gap-2 rounded-md border-t border-[var(--line-soft)] px-1 py-1.5 text-[11px] transition-colors hover:bg-white/[0.03]"
                   >
                     <span className={h.day < 0 ? "text-[var(--faint)]" : "text-[var(--muted)]"}>
                       D{h.day}
