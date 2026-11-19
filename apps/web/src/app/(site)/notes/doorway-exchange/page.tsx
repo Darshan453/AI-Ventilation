@@ -23,7 +23,7 @@ export default function DoorwayNote() {
         For a wide, sharp-edged opening with buoyancy-driven flow, the volume exchange rate is commonly
         written as:
       </p>
-      <div className="code-block">q = ⅓ · C_d · W · H^1.5 · √(g · ΔT / T)</div>
+      <div className="l-code">q = ⅓ · C_d · W · H^1.5 · √(g · ΔT / T)</div>
       <p>
         with width W and height H in metres, discharge coefficient C_d ≈ 0.61, gravitational acceleration
         g = 9.81 m/s², absolute temperature T in kelvin, and q in m³/s.
@@ -78,7 +78,7 @@ q = ⅓ × 0.61 × 2 × 5.20 × 0.511 ≈ 1.08 m³/s ≈ 3,900 m³/h`}</div>
         magnitude, not to certify a design.
       </p>
       <p>
-        <Link href="/projects/prj_ddbc7ce812" className="link">Walk the demo twin</Link>, open the DOORS panel
+        <Link href="/projects/prj_ddbc7ce812">Walk the demo twin</Link>, open the DOORS panel
         and watch the field change as doors swing; the door count and state are shown in the top bar.
       </p>
     </NoteLayout>

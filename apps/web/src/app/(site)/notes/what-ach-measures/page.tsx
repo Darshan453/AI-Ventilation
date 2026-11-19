@@ -17,7 +17,7 @@ export default function AchNote() {
         Air changes per hour is a ratio: the volume of air moved through a space in an hour, divided by the
         volume of the space itself.
       </p>
-      <div className="code-block">{`ACH = Q / V
+      <div className="l-code">{`ACH = Q / V
 Q = volumetric flow (m³/h)
 V = room volume (m³)`}</div>
       <p>
@@ -77,7 +77,7 @@ V = room volume (m³)`}</div>
       </p>
       <p>
         See how the twin reports it in the{" "}
-        <Link href="/projects/prj_ddbc7ce812" className="link">demo plant</Link>, or read the rule in{" "}
+        <Link href="/projects/prj_ddbc7ce812">demo plant</Link>, or read the rule in{" "}
         <Link href="/docs#rules" className="link">the docs</Link>.
       </p>
     </NoteLayout>

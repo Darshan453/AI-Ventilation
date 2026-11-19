@@ -3,7 +3,22 @@ import type { MetadataRoute } from "next";
 const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const routes = ["", "/product", "/docs", "/pricing", "/faq", "/about", "/contact", "/privacy", "/terms", "/projects"];
+  const routes = [
+    "",
+    "/product",
+    "/docs",
+    "/notes",
+    "/notes/what-ach-measures",
+    "/notes/still-air-rack-halls",
+    "/notes/doorway-exchange",
+    "/pricing",
+    "/faq",
+    "/about",
+    "/contact",
+    "/privacy",
+    "/terms",
+    "/projects",
+  ];
   return routes.map((route) => ({
     url: `${BASE}${route}`,
     lastModified: new Date("2026-11-19"),

@@ -1,12 +1,15 @@
-import SiteFooter from "@/components/site/SiteFooter";
-import SiteHeader from "@/components/site/SiteHeader";
+import { HarnessFooter } from "@/components/harness/HarnessFooter";
+import { HarnessHeader } from "@/components/harness/HarnessHeader";
+import "../landing/landing.css";
+import "../landing/sections.css";
+import "./site.css";
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col">
-      <SiteHeader />
-      <div className="flex-1">{children}</div>
-      <SiteFooter />
+    <div className="l l-site">
+      <HarnessHeader />
+      <div className="l-main">{children}</div>
+      <HarnessFooter />
     </div>
   );
 }

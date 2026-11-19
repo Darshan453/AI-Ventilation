@@ -29,6 +29,10 @@ export class Simulator {
       if (topic !== `${TOPIC}/fan/cmd`) return;
       try {
         this.fanOn = Boolean(JSON.parse(payload.toString()).on);
+        this.client.publish(
+          `${TOPIC}/fan/state`,
+          JSON.stringify({ on: this.fanOn, kw: this.fanOn ? PILOT.fan.kw : 0, ts: Date.now() }),
+        );
       } catch {
         /* malformed command ignored */
       }
@@ -89,10 +93,6 @@ export class Simulator {
       };
       this.client?.publish(`${TOPIC}/${node.id}/reading`, JSON.stringify(payload), { qos: 0 });
     }
-    this.client?.publish(
-      `${TOPIC}/fan/state`,
-      JSON.stringify({ on: this.fanOn, kw: this.fanOn ? PILOT.fan.kw : 0, ts: Date.now() }),
-    );
   }
 
   start() {

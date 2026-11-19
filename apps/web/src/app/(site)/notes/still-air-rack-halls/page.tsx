@@ -86,7 +86,7 @@ export default function StillAirNote() {
         to test, not a result to sign.
       </p>
       <p>
-        <Link href="/projects/prj_ddbc7ce812" className="link">Open the demo twin</Link> and switch on FLOW
+        <Link href="/projects/prj_ddbc7ce812">Open the demo twin</Link> and switch on FLOW
         ADVISOR to see the search on the rack hall.
       </p>
     </NoteLayout>
