@@ -15,10 +15,10 @@ function Stat({
 }) {
   const color = tone === "ok" ? "text-[var(--ok)]" : tone === "amber" ? "text-[var(--amber)]" : "";
   return (
-    <div className="panel-soft px-3 py-2">
-      <div className="mono text-[9px] uppercase tracking-[0.14em] text-[var(--faint)]">{label}</div>
-      <div className={`mono mt-1 text-[17px] leading-none ${color}`}>{value}</div>
-      {sub && <div className="mono mt-1 text-[9px] text-[var(--faint)]">{sub}</div>}
+    <div className="panel-soft px-3.5 py-2.5">
+      <div className="mono text-[9px] uppercase tracking-[0.16em] text-[var(--faint)]">{label}</div>
+      <div className={`stat-num mt-1.5 text-[19px] leading-none font-semibold ${color}`}>{value}</div>
+      {sub && <div className="mono mt-1.5 text-[9px] text-[var(--faint)]">{sub}</div>}
     </div>
   );
 }
@@ -34,11 +34,13 @@ function Section({
 }) {
   return (
     <div className="panel p-4">
-      <div className="flex items-baseline gap-2">
-        <span className="mono text-[10px] text-[var(--amber)]">{n}</span>
-        <span className="text-[12px] font-semibold">{title}</span>
+      <div className="flex items-center gap-2.5">
+        <span className="mono rounded-md border border-[rgba(245,165,36,0.3)] bg-[var(--amber-soft)] px-1.5 py-0.5 text-[9px] text-[var(--amber)]">
+          {n}
+        </span>
+        <span className="text-[13px] font-semibold tracking-tight">{title}</span>
       </div>
-      <div className="mt-3">{children}</div>
+      <div className="mt-3.5">{children}</div>
     </div>
   );
 }
@@ -54,13 +56,13 @@ export default function VentPanel() {
   const { baseline: b, post: p, room, pilot, energy, hotspots, flow, rooms } = vent;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#05080b]/95 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#04070b]/93 backdrop-blur-md">
       <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col gap-3 p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <span className="chip chip-amber">VENT REPORT</span>
-            <div className="text-[14px] font-semibold">Baseline vs. proposed extraction</div>
-            <span className="mono text-[9px] uppercase tracking-[0.16em] text-[var(--faint)]">
+            <div className="text-[17px] font-semibold tracking-tight">Baseline vs. proposed extraction</div>
+            <span className="mono text-[9.5px] uppercase tracking-[0.18em] text-[var(--faint)]">
               pilot · {pilot.name} · modelled estimate
             </span>
           </div>

@@ -144,7 +144,7 @@ export default function NewProjectPage() {
             </div>
           </div>
         </Link>
-        <Link href="/" className="btn btn-ghost h-8 px-3 text-[11px] mono">
+        <Link href="/projects" className="btn btn-ghost h-8 px-3 text-[11px] mono">
           {"<"} PROJECTS
         </Link>
       </header>
