@@ -54,6 +54,8 @@ uploading to see area binding in action.
 
 ### Use it
 
+The marketing site is `/`; the project index and the twin live under `/projects`.
+
 1. **New project** → facility name, type, footprint width (this sets the metric scale), ceiling height.
 2. Upload the **floor plan image**, then **5–6 interior photos**, tagging each with the area it was
    taken in (or leave `Auto`).

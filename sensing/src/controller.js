@@ -43,7 +43,9 @@ export class Controller {
         return;
       }
       if (topic.endsWith("/state")) {
-        this.fanOn = Boolean(msg.on);
+        const on = Boolean(msg.on);
+        if (this.busy || on === this.fanOn) return;
+        this.fanOn = on;
         return;
       }
       this.latest.set(msg.node_id, msg);

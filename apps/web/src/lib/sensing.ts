@@ -69,6 +69,8 @@ export interface SensingState {
   fan: {
     id: string;
     label: string;
+    x: number;
+    z: number;
     on: boolean;
     kw: number;
     m3h: number;

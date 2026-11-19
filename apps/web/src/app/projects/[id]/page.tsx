@@ -8,6 +8,7 @@ import Hud from "@/components/Hud";
 import PipelinePanel from "@/components/PipelinePanel";
 import SensorCard from "@/components/SensorCard";
 import VentPanel from "@/components/VentPanel";
+import SensingPanel from "@/components/SensingPanel";
 import FlowAdvisor from "@/components/FlowAdvisor";
 import DoorPanel from "@/components/DoorPanel";
 import AssetPanel from "@/components/AssetPanel";
@@ -16,6 +17,7 @@ import ZoneAligner from "@/components/ZoneAligner";
 import ZoneFade from "@/components/ZoneFade";
 import { api, errorMessage, wsUrl } from "@/lib/api";
 import { useProjectStore } from "@/lib/store";
+import { useSensingPolling } from "@/lib/sensing";
 import type { PipelineEvent, ProjectDetail, SceneGraph, VentReport } from "@/lib/types";
 
 const SceneViewer = dynamic(() => import("@/components/SceneViewer"), { ssr: false });
@@ -38,6 +40,7 @@ export default function ProjectPage() {
   const setActiveZone = useProjectStore((s) => s.setActiveZone);
   const setVent = useProjectStore((s) => s.setVent);
   const sceneStamp = Number((scene?.meta as Record<string, unknown> | undefined)?.updated_at ?? 0);
+  useSensingPolling(phase === "viewer");
 
   useEffect(() => {
     if (!id || !sceneStamp) {
@@ -154,7 +157,7 @@ export default function ProjectPage() {
             project unavailable
           </div>
           <div className="mt-2 text-[13px] leading-6 text-[var(--muted)]">{loadError}</div>
-          <Link href="/" className="btn mt-4 w-fit">
+          <Link href="/projects" className="btn mt-4 w-fit">
             BACK TO PROJECTS
           </Link>
         </div>
@@ -198,6 +201,7 @@ export default function ProjectPage() {
         <DoorPanel />
         <AssetPanel projectId={id} />
         <VentPanel />
+        <SensingPanel />
         <SensorCard />
         {pipelineError && (
           <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2">
@@ -215,7 +219,7 @@ export default function ProjectPage() {
       <header className="fixed inset-x-0 top-0 z-20 border-b border-[var(--line)] bg-[#080c11]/90 backdrop-blur">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2.5">
+            <Link href="/projects" className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[rgba(245,165,36,0.4)] bg-[var(--amber-soft)]">
                 <span className="mono text-[11px] font-bold text-[var(--amber)]">VT</span>
               </div>

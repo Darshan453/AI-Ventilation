@@ -1,10 +1,25 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VentTwin — Ventilation Intelligence",
+  title: {
+    default: "VentTwin — Ventilation Intelligence",
+    template: "%s · VentTwin",
+  },
   description:
-    "Reconstruct industrial facilities from a floor plan and photos into an interactive 3D digital twin with a first-person walkthrough.",
+    "Rebuild an industrial plant from a floor plan and photos into a walkable 3D twin, then plan ventilation, airflow and equipment placement inside it.",
+  applicationName: "VentTwin",
+  openGraph: {
+    title: "VentTwin — Ventilation Intelligence",
+    description:
+      "A walkable digital twin for industrial ventilation planning. Prototype build with its limits stated plainly.",
+    type: "website",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#05080d",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
