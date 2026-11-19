@@ -39,7 +39,7 @@ export const NODES = [
   { id: "n-h1", label: "Scrubber face", role: "heat", height_m: 1.5, x: 45.5, z: 75.6 },
   { id: "n-h2", label: "Tank bank", role: "heat", height_m: 1.5, x: 49.5, z: 76.5 },
   { id: "n-sup1", label: "Supply louvre W", role: "supply", height_m: 2.2, x: 22.5, z: 77.2 },
-  { id: "n-sup2", label: "Supply louvre E", role: "supply", height_m: 2.2, x: 51.0, z: 73.0 },
+  { id: "n-sup2", label: "Supply louvre E", role: "supply", height_m: 2.2, x: 53.5, z: 71.0 },
   { id: "n-exh", label: "Extract grille", role: "exhaust", height_m: 2.4, x: 41.0, z: 78.4 },
   { id: "n-out", label: "Outdoor reference", role: "outdoor", height_m: 1.8, x: 35.0, z: 66.0 },
 ];

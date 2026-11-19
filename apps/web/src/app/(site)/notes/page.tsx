@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import PageIntro from "@/components/site/PageIntro";
+import { PageHead, CtaBand } from "@/components/harness/PageParts";
 
 export const metadata: Metadata = { title: "Engineering notes" };
 
@@ -33,45 +33,36 @@ const NOTES = [
 
 export default function NotesPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6">
-      <PageIntro
-        eyebrow="engineering notes"
-        title="The ventilation questions that come before the software"
-        lede="Short, technical notes on how industrial ventilation behaves — written from the same assumptions the twin uses. Each one states where the model is simple and where you would need a full study."
-      >
-        <span className="chip">no newsletter</span>
-        <span className="chip">no gated PDFs</span>
-      </PageIntro>
+    <main className="l-page">
+      <div className="l-wrap">
+        <PageHead
+          eyebrow="Engineering notes"
+          title="The ventilation questions that come before the software"
+          lede="Short, technical notes on how industrial ventilation behaves — written from the same assumptions the twin uses. Each one states where the model is simple and where you would need a full study."
+        >
+          <span className="l-chip">no newsletter</span>
+          <span className="l-chip">no gated PDFs</span>
+        </PageHead>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-3">
-        {NOTES.map((note, index) => (
-          <Link
-            key={note.href}
-            href={note.href}
-            className="panel group flex flex-col p-5 transition-colors hover:border-[#2b3b4a]"
-          >
-            <div className="flex items-center justify-between">
-              <span className="mono text-[9.5px] uppercase tracking-[0.16em] text-[var(--amber)]">
-                {String(index + 1).padStart(2, "0")} · {note.tag}
-              </span>
-              <span className="mono text-[9.5px] text-[var(--faint)]">{note.minutes} min</span>
-            </div>
-            <h2 className="mt-3 text-[17px] font-semibold leading-snug tracking-tight">{note.title}</h2>
-            <p className="mt-2 flex-1 text-[12px] leading-5 text-[var(--muted)]">{note.standfirst}</p>
-            <span className="mono mt-4 text-[10px] uppercase tracking-[0.12em] text-[var(--amber)] opacity-60 transition-opacity group-hover:opacity-100">
-              read the note →
-            </span>
-          </Link>
-        ))}
-      </div>
-
-      <div className="band mt-6 flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
-        <div className="text-[12.5px] leading-5 text-[var(--muted)]">
-          Want to see these effects in a real layout? The demo twin runs the same rules.
+        <div className="l-note-grid">
+          {NOTES.map((note, index) => (
+            <Link key={note.href} href={note.href} className="l-note-card">
+              <div className="l-note-meta">
+                <span>{String(index + 1).padStart(2, "0")} · {note.tag}</span>
+                <span>{note.minutes} min</span>
+              </div>
+              <h2>{note.title}</h2>
+              <p>{note.standfirst}</p>
+              <span className="more">read the note →</span>
+            </Link>
+          ))}
         </div>
-        <Link href="/projects/prj_ddbc7ce812" className="btn btn-amber shrink-0">
-          Open the demo twin
-        </Link>
+
+        <CtaBand
+          title="See these effects in a real layout"
+          body="The demo twin runs the same rules on a plant floor traced from its drawing."
+          actions={[{ href: "/projects/prj_ddbc7ce812", label: "Open the demo twin" }]}
+        />
       </div>
     </main>
   );
