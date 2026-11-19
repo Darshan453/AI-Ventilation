@@ -51,6 +51,8 @@ export default function Hud({
   const setDoorPanel = useProjectStore((s) => s.setDoorPanel);
   const assetPanel = useProjectStore((s) => s.assetPanel);
   const setAssetPanel = useProjectStore((s) => s.setAssetPanel);
+  const sensingPanel = useProjectStore((s) => s.sensingPanel);
+  const setSensingPanel = useProjectStore((s) => s.setSensingPanel);
   const [embedded, setEmbedded] = useState(false);
 
   useEffect(() => {
@@ -89,20 +91,24 @@ export default function Hud({
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
       {/* top bar */}
-      <div className="pointer-events-auto absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-[rgba(9,14,20,0.82)] px-4 py-3 backdrop-blur-sm">
+      <div className="hud-bar pointer-events-auto absolute inset-x-0 top-0 flex items-center justify-between gap-3 border-b border-[rgba(148,163,184,0.08)] px-4 py-2.5">
         <div className="flex items-center gap-3">
+          <span className="brand-mark shrink-0" aria-hidden />
           <button className="btn btn-ghost h-8 px-2.5 text-[11px] mono" onClick={onBack}>
             {"<"} PIPELINE
           </button>
-          <div className="hairline h-5 w-px bg-[var(--line)]" />
+          <div className="h-5 w-px bg-[rgba(148,163,184,0.16)]" />
           <div>
-            <div className="text-[14px] font-semibold leading-tight">{projectName}</div>
-            <div className="mono text-[10px] uppercase tracking-[0.14em] text-[var(--faint)]">
+            <div className="flex items-center gap-2 text-[15px] font-semibold leading-tight tracking-tight">
+              {projectName}
+              <span className="pulse-dot" />
+            </div>
+            <div className="mono text-[9.5px] uppercase tracking-[0.18em] text-[var(--faint)]">
               {facilityType} · digital twin
             </div>
           </div>
         </div>
-        <div className="hidden items-center gap-2 sm:flex">
+        <div className="no-bar hidden items-center gap-2 overflow-x-auto sm:flex">
           <span className="chip chip-amber">
             {cadTrace
               ? "CAD · vector trace"
@@ -200,20 +206,21 @@ export default function Hud({
       )}
 
       {/* bottom hud */}
-      <div className="pointer-events-auto absolute inset-x-0 bottom-0 border-t border-[var(--line)] bg-[#0b1016]/92 backdrop-blur">
+      <div className="hud-bar pointer-events-auto absolute inset-x-0 bottom-0 border-t border-[rgba(148,163,184,0.1)]">
+        <div className="topline absolute inset-x-0 top-0" />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-x-7 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
             {cells.map(([label, value]) => (
               <div key={label} className="min-w-[64px]">
-                <div className="mono text-[20px] leading-none font-semibold tracking-tight">{value}</div>
-                <div className="mono mt-1 text-[9px] uppercase tracking-[0.16em] text-[var(--faint)]">
+                <div className="stat-num text-[21px] leading-none font-semibold">{value}</div>
+                <div className="mono mt-1.5 text-[9px] uppercase tracking-[0.18em] text-[var(--faint)]">
                   {label}
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             <button className="btn h-8 px-3 text-[11px] mono" onClick={respawn}>
               RESTART AT SPAWN
             </button>
@@ -282,6 +289,13 @@ export default function Hud({
               title="Finds the still air and tests fan / extract placements against the solved field"
             >
               FLOW ADVISOR
+            </button>
+            <button
+              className={`btn h-8 px-3 text-[11px] mono ${sensingPanel ? "btn-amber" : ""}`}
+              onClick={() => setSensingPanel(!sensingPanel)}
+              title="Testbed sensing: MQTT nodes → Postgres → hotspot rule → fan control"
+            >
+              SENSING · LIVE
             </button>
             <button
               className="btn btn-amber h-8 px-3 text-[11px] mono"
