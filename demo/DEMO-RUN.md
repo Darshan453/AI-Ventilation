@@ -1,190 +1,199 @@
 # VentTwin — demo run book
 
-Two things live here: the **5-minute recorded narration** (matches `demo/venttwin-demo.mp4`,
-4:25 long) and the **3-minute live run checklist** for judging.
+Two things live here: the **5½-minute narrated video** (`demo/venttwin-demo.mp4`,
+5:27, voice-over mixed in) and the **3½-minute live run** for judging.
 
-Project used in both: `prj_ddbc7ce812` — "BEC Chemicals factory (CAD)", 107 zones,
-1 015 walls, 66 equipment, 53 traced doors, 8 vent candidates.
+Project in both: `prj_ddbc7ce812` — "BEC Chemicals factory (CAD)", 107 zones,
+1 015 walls, 66 equipment, 53 traced doors. Pilot testbed: zone-019
+MILLING SIFTING.
 
----
+Three sentences to have ready before anyone asks:
 
-## Part 1 — Video narration
-
-Timestamps match `demo/venttwin-demo.mp4`. The script is ~690 words: about 4:25 at
-150–160 words per minute, so it lands as the video ends. The last 38 seconds are a
-static closing shot — time spent there is free.
-
-### [0:00] Opening — what you are looking at
-
-This is VentTwin. It turns an existing factory drawing into a working digital twin —
-not a picture of the plant, a model you can query and change.
-
-The drawing is a real chemical plant: a hundred and seven rooms, just over a
-thousand walls, sixty-six machines placed from their labels, and fifty-three doors
-traced from the drawing's own arcs.
-
-### [0:16] Orbit up — the twin from above
-
-Everything here comes from that one PDF. We orbit toward plan view so you can
-compare it with the drawing in a moment. Walls, rooms and equipment are vector
-geometry, so the twin is dimensionally honest: sixty metres of footprint, traced
-at eight point seven centimetres per point.
-
-### [0:28] Zoom in — the production hall
-
-Zooming in on the production floor. The coloured floors are rooms; the pale
-surfaces are machines, each placed from the text label on the drawing.
-
-### [0:52] The source drawing
-
-This inset is the original sheet. Every wall, opening and room boundary you just
-flew over was traced from this drawing — put the two side by side.
-
-### [1:07] Doors — the air paths
-
-Here is the part a picture can't do. Fifty-three doors, each an opening between
-two rooms, with width, height and the wall it sits in.
-
-### [1:18] Close one door
-
-Watch the flow meter change. Closing one door drops the count to fifty-two and the
-plant-wide exchange from six point seven to six point two thousand cubic metres an
-hour.
-
-That's not a guess. Each open doorway exchanges air by buoyancy — hot air out at
-the top, cool air in at the bottom — so the flow scales with the door's width, its
-height and the temperature difference across it. Close the door and that path
-leaves the solve.
-
-### [1:32] Reopen it
-
-Reopen it and the path comes back. Same door, same rooms, same flow.
-
-### [1:47] First-person walk
-
-Now we step inside. First-person walks the traced geometry at eye height. The
-walker card in the corner reads the local flow grid — here, a few centimetres per
-second: still air.
-
-### [2:00] Milling room
-
-This is the milling room. Ninety-six percent of it sits under the still-air
-threshold, and you can see it: the streamlines skim past, the heat and the dust
-stay put. That's the spot the advisor will target.
-
-### [2:17] Flow advisor
-
-Back to the overview, and the Flow Advisor. It ranks every room by how much of its
-volume is still air. Nine in ten of the whole floor is below the still-air line.
-
-### [2:28] Pick the milling room
-
-Take MILLING ROOM 2 — a hundred percent still. The advisor runs a placement
-search: real solves around the still-air hotspot.
-
-### [2:37] The suggestion
-
-The result: a supply fan at twenty-two metres by twenty-eight, aimed at the still
-air, sized at three thousand cubic metres an hour.
-
-### [2:50] Show the spot
-
-Show the proposed spot drops a ghost of the machine into the scene, right where it
-would go.
-
-### [3:02] Apply
-
-Apply, and the model re-solves live: the room goes from a hundred percent still to
-zero, the floor figure drops a point, and every number in the list updates.
-
-### [3:20] Vent report
-
-Last piece: the vent report — before against after, for exactly the fan placement
-we just made.
-
-### [3:27] The numbers
-
-Air speed at the work zone up from zero point one three to zero point one six
-metres per second. Exposure down five percent, temperature down two tenths. These
-are modelled estimates across a hundred and twenty-one nodes — not meter readings.
-
-### [3:36] Air changes — what is known and what is not
-
-And this is the honest box. Baseline air changes: not measured. There's no
-anemometer on site, so the model estimates baseline from the doorways, and the
-fans add zero point two air changes on top. The report won't claim a saving it did
-not meter — baseline energy says "not metered", and the kWh figure is the fans'
-annual load, nothing more.
-
-### [3:40] Close the report
-
-Close it. Back to the plant, back to the plan it was traced from.
-
-### [3:47] Close — what this is and what comes next
-
-One drawing in, a factory out. A queryable twin where you can close a door, walk a
-room, place a fan and see the result — all on the same geometry.
-
-Next: swap the procedural machines for real GLB meshes, swap the screen solver for
-CFD when the numbers need to be bankable, and feed live sensor readings into the
-same rooms and doors. The product is the loop.
+- **"Is that measured?"** — Geometry is traced from the drawing. Airflow,
+  exposure and temperature are a *screening model*, said out loud every time.
+  Only the sensing testbed measures anything — and its readings are simulated;
+  the pipeline is real.
+- **"Why does one fan fix a whole room?"** — In the screening model the jet is
+  given the whole zone; the far corner will not be zero in reality. That gap is
+  what the measured pilot is for.
+- **"Pilot area?"** — The report's worst room is the technical area. The
+  measured testbed runs in the milling/sifting room instead; the report says so
+  in the amber box, and the video says it at 3:59.
 
 ---
 
-## Part 2 — 3-minute live run (judging)
+## Part 1 — the video (5:27, narrated)
 
-Target exactly under 3:00. Camera state resets on page load, so reload first.
+Timestamps are the actual recording. The voice track is mixed at −16 LUFS; no
+speaker needed — but the transcript is below if you want to narrate over it
+muted.
+
+### [0:00] Opening — plant and problem statement
+
+> This is a digital twin of the BEC Chemicals factory at Dhatav, Raigad — the
+> plant behind problem statement PS-24, air flow and ventilation. It is traced
+> from their own drawing, sheet BEC-PLAN09/001: a hundred and seven rooms, a
+> thousand walls, fifty-three doors, sixty-six machines.
+
+### [0:22] Orbit to plan view
+
+> Every room and every door comes from the vector line-work of that sheet, so
+> the geometry is the plant as drawn.
+
+### [0:31] Zoom in — the screening airflow field
+
+> The arrows are our screening airflow field — cross-draft, machine plumes,
+> existing fans and ducts, solved on a grid. A fast model, not CFD: it answers
+> a what-if in about a second.
+
+### [0:53] The source drawing under the twin
+
+> The source drawing sits under the twin — rooms, doors, machines, all on the
+> same coordinates.
+
+### [1:09] Doors — buoyancy exchange
+
+> Doors are not decoration. Each of the fifty-three is a traced opening, and it
+> moves air: buoyancy exchange, q = ⅓·Cd·W·H^1.5·√(gΔT/T). Close this one —
+> fifty-two open — and the estimate drops from 6.7 to 6.2 thousand cubic metres
+> per hour. Reopen it, and it comes back.
+
+### [1:46] Walk — the milling room
+
+> Now walk the aisle — this is what the operator sees. This is the milling
+> room, and in our screening model its work zone is still air: under a quarter
+> metre per second.
+>
+> Still air is what a dust or heat problem looks like before anyone measures it.
+
+### [2:13] Flow advisor
+
+> So the advisor finds the still air first. Still means under 0.25 m/s — and in
+> our screening model, ninety-one percent of this floor is still air.
+>
+> Take this room — in our screening model, a hundred percent of its work zone
+> is still.
+>
+> It searches eight directions and four distances — twenty-six placements
+> tested — and proposes one supply fan, 0.75 kilowatts.
+>
+> It shows the fan's position in the twin before you commit.
+>
+> In our screening model this room goes from fully still to moving air. Why does
+> one fan fix a whole room? The model gives the jet the whole zone — the far
+> corner will not be zero in reality. That is what the measured pilot is for.
+
+### [3:10] Vent report — the honest boxes (zoomed)
+
+> The report writes the model down honestly. Baseline air changes per hour —
+> not measured: there is no anemometer grid on site.
+>
+> Exposure and temperature after the fix are modelled estimates, not metered.
+>
+> Per-room baselines come from the traced doorways. The testbed measures air
+> changes from a twelve-point anemometer grid instead.
+>
+> Proposed fan energy we can count — kilowatts times hours. Baseline energy:
+> not metered, so we claim no saving.
+
+### [3:50] Whole floor
+
+> The whole floor, room by room — a hundred and twenty-one modelled sensor
+> nodes across every traced room.
+
+### [3:59] Pilot area — said out loud
+
+> The pilot card names the worst room, the technical area. The measured testbed
+> runs in the milling sifting room instead — the report says so. Open sensing:
+> that is where the real pipeline lives.
+
+### [4:15] SENSING — simulated readings, real pipeline
+
+> This is the testbed. Ten nodes publish over MQTT into a real broker, a real
+> ingestion service, real Postgres — the same payload an ESP32 sends. The
+> readings are simulated; the pipeline is real.
+>
+> Two untouched baseline days, then control days — hotspots drop from seven
+> nodes to five, and each shift's fan energy is counted.
+>
+> The fan is mandatory extract while a shift is occupied.
+>
+> Try to stop it. Refused — the interlock, and the log records the blocked
+> override.
+
+### [5:09] Close
+
+> So: a twin from their drawing, doors that move air, a screening model that
+> answers what-if in a second, and a sensing pipeline that will prove it on the
+> floor. Next — the measured pilot in the milling sifting room. Thank you.
+
+---
+
+## Part 2 — the live run (judging)
+
+Target: **under 3:30**. Camera state resets on page load, so reload first.
+One plan shot only (0:27) and one at the end — no repeats.
 
 ### Pre-flight (2 min before)
 
-1. Backend up: `cd backend && python -m uvicorn app.main:app --port 8010`
-2. Web up: `cd apps/web && npm run dev`
-3. Open `http://localhost:3000/projects/prj_ddbc7ce812` in a fresh tab.
-4. Wait until the doors chip says **53/53 OPEN** and VENT REPORT is enabled.
-5. Close other apps and notifications. Full screen the browser (F11).
+1. Backend: `cd backend && python -m uvicorn app.main:app --port 8010`
+2. Sensing testbed: `cd sensing && npm start` (port 8020, broker 1883)
+3. Web: `cd apps/web && npm run dev`
+4. Open `http://localhost:3000/projects/prj_ddbc7ce812` in a fresh tab.
+5. Wait until the doors chip says **53/53 OPEN**, VENT REPORT is enabled, and
+   **SENSING · LIVE** opens without errors.
+6. Full-screen the browser (F11). Close notifications.
 
 ### The run
 
 | When | Do | Say (one line) |
 |------|-----|----------------|
-| 0:00 | Hold overview | "Real plant drawing, traced into a queryable twin — 107 rooms, 53 doors." |
-| 0:15 | Drag up to plan view | "Walls and rooms are vector geometry from the PDF." |
-| 0:25 | Scroll-wheel zoom in twice | "Production floor, machines placed from drawing labels." |
-| 0:32 | Click **FLOOR PLAN** | "Every wall traced from this sheet." |
-| 0:40 | Drag back to 3/4 | — |
-| 0:43 | Click **DOORS** | "53 openings, each an air path." |
-| 0:50 | Click the first **OPEN** door row | "Count drops to 52, exchange 6.7k to 6.2k m3/h — buoyancy through the doorway." |
-| 1:05 | Click the same row again (now **SHUT**) | "Reopen — path returns." |
-| 1:12 | Close the doors panel | — |
-| 1:15 | Click **Click to walk** | "First-person, eye height." |
-| 1:20 | Look left, hold **W** 1 s | "Walker card: a few cm/s — still air, 96% of the milling room." |
-| 1:40 | **Esc** | — |
-| 1:45 | Click **FLOW ADVISOR** | "Ranks rooms by still-air share — 91% of the floor." |
-| 1:52 | Click **MILLING ROOM 2** | "100% still — worst room." |
-| 1:57 | Scroll panel down, **SUGGEST A FIX** | "A real placement search, not a rule of thumb." |
-| 2:07 | **Show the proposed spot** | "Ghost sits exactly where the fan goes." |
-| 2:18 | **APPLY** | "Room 100% to 0%, floor 91% to 90%, live." |
-| 2:25 | Scroll panel to top, **CLOSE** | — |
-| 2:30 | Click **VENT REPORT** | "Before and after, for exactly this fan." |
-| 2:36 | Scroll down slightly (air changes box visible) | "Baseline ACH not measured — modelled, and the report says so." |
-| 2:45 | Scroll back up, **CLOSE** | — |
-| 2:50 | Click **FLOOR PLAN** | "One drawing in, a factory out." Stop. |
+| 0:00 | Hold overview | "BEC Chemicals, Dhatav — PS-24. 107 rooms, 53 doors, traced from their drawing." |
+| 0:12 | Drag up to plan view | "Rooms and doors are vector geometry from the sheet." |
+| 0:20 | Wheel zoom in twice | "Production floor; machines placed from their labels." |
+| 0:27 | Click **FLOOR PLAN** | "Every wall traced from this sheet." |
+| 0:33 | FLOOR PLAN off, drag back to 3/4 | — |
+| 0:37 | Click **DOORS** | "53 openings, each an air path." |
+| 0:42 | Click the first **OPEN** door row | "52 open — exchange 6.7k to 6.2k m³/h. Buoyancy through the doorway." |
+| 0:52 | Click the same row (now **SHUT**) | "Reopen — path back." |
+| 0:57 | Close the doors panel | — |
+| 1:00 | Click **Click to walk**, look left, hold **W** 1 s | "Walker card: about 2 cm/s — still air in the screening model." |
+| 1:18 | **Esc** | — |
+| 1:22 | Click **FLOW ADVISOR** | "Ranks rooms by still-air share — in our screening model, 91% of the floor." |
+| 1:30 | Click **MILLING ROOM 2** | "100% still — in the screening model." |
+| 1:36 | Scroll panel, **SUGGEST A FIX** | "26 placements tested, not a rule of thumb." |
+| 1:46 | **Show the proposed spot** | "Ghost where the fan goes." |
+| 1:54 | **APPLY** | "In our screening model: room 100% to 0%, floor 91% to 90%. Why one fan? The model gives the jet the whole zone — the pilot is the reality check." |
+| 2:06 | Scroll top, **CLOSE** | — |
+| 2:09 | Click **VENT REPORT** | "Baseline ACH not measured. Exposure and temperature modelled, 121 nodes." |
+| 2:18 | Scroll to air-changes + energy boxes | "Baseline energy not metered — no saving claimed." |
+| 2:26 | Scroll to the pilot card | "Card says technical area; the measured testbed is the milling/sifting room — different zone, not in these numbers." |
+| 2:31 | **CLOSE** | — |
+| 2:33 | Click **SENSING · LIVE** | "Simulated readings, real pipeline: MQTT to ingestion to Postgres." |
+| 2:38 | Hold — nodes streaming | "Hotspots 7 to 4; measured ACH 8.1 from the 12-point grid." |
+| 2:46 | Scroll to before/after by shift | "Two untouched baseline days, then control days — per-shift energy counted." |
+| 2:55 | Scroll to top, **PAUSE** on a shift, click **STOP FAN** | "Mandatory extract during an occupied shift — refused, and the log records it." |
+| 3:05 | **RESUME**, **CLOSE** | — |
+| 3:08 | Click **FLOOR PLAN** | "One drawing in, a factory out." Stop. |
 
 ### Rules for the live run
 
-- **Never** say "measured" for temperature, air speed, PM2.5, CO₂, exposure or ACH.
-  Everything except the sensing-spine demo is modelled. Say "modelled" yourself
-  before anyone asks.
+- **Never** say "measured" for temperature, air speed, PM2.5, CO₂, exposure or
+  ACH. Say "in our screening model" yourself — before anyone asks.
+- The sensing clock runs 30 simulated minutes per second; shifts occupy 16 of
+  every 24 seconds. **STOP FAN is only refused while a shift is active.** If
+  the clock shows no shift, wait ~10 s for one to start, then PAUSE and click
+  STOP FAN. If you forget and the stop is accepted, RESET RUN and go again.
 - Baseline ACH is "not measured" and kWh is the proposed fans' annual load —
-  don't upgrade it to a saving.
-- If the advisor panel isn't scrolled to the fix card, scroll before clicking
-  APPLY; APPLY is at the panel bottom.
+  don't upgrade either to a saving.
+- APPLY sits at the bottom of the advisor panel — scroll first if it isn't
+  visible.
 - If a click doesn't register, re-click once — do not double-click (it toggles
   the door back).
-- Reload is the reset: reload the page, wait for 53/53, start again.
+- Reload is the reset; SENSING RESET RUN reseeds the testbed data.
 - Known perf: ~20 fps on this laptop. Do not mention or apologise for it.
 
 ### Fallback
 
-If the live tab misbehaves, play `demo/venttwin-demo.mp4` (same path, same
-numbers) and narrate live over it.
+If the live tab misbehaves — or sensing won't start — play
+`demo/venttwin-demo.mp4` (same path, same numbers, narrated) and stop talking.
