@@ -174,9 +174,9 @@ export default function Hud({
         </div>
       )}
 
-      {/* enter walkthrough prompt — kept low so the overhead airflow map stays clear */}
+      {/* enter walkthrough prompt — sits just above the bottom bar */}
       {!locked && !placing && (
-        <div className="absolute inset-x-0 bottom-24 flex justify-center px-4">
+        <div className="absolute inset-x-0 bottom-[10.5rem] flex justify-center px-4">
           <button
             className="panel pointer-events-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 backdrop-blur transition-colors hover:border-[rgba(245,165,36,0.45)]"
             onClick={() => window.dispatchEvent(new CustomEvent("venttwin:lock"))}

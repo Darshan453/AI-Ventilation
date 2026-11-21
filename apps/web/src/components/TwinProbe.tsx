@@ -79,7 +79,7 @@ export function WalkerCard() {
   const pct = (v: number) => `${Math.round(v * 100)}%`;
 
   return (
-    <div className="pointer-events-none absolute bottom-24 left-4 z-20 w-[256px]">
+    <div className="pointer-events-none absolute bottom-[10.5rem] left-4 z-20 w-[256px]">
       <div className="panel px-3 py-2.5">
         <div className="mono text-[9px] uppercase tracking-[0.16em] text-[var(--faint)]">
           at the walker · 1 m grid

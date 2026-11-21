@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useProjectStore } from "@/lib/store";
 import { obstaclesFromScene } from "@/lib/flow";
 import { THRESHOLDS, floorShare, suggestFix, zoneStats, type Fix } from "@/lib/advisor";
@@ -47,6 +47,12 @@ export default function FlowAdvisor() {
   const [applied, setApplied] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [thinking, setThinking] = useState(false);
+  const fixRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!fix) return;
+    fixRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [fix]);
 
   const placed = useProjectStore((s) => s.placedObstacles);
   const zones = scene?.zones ?? [];
@@ -236,7 +242,7 @@ export default function FlowAdvisor() {
             </button>
 
             {fix && (
-              <div className="panel-soft mt-2 p-3">
+              <div ref={fixRef} className="panel-soft mt-2 p-3">
                 <div className="mono flex items-baseline justify-between text-[9px] uppercase tracking-[0.16em] text-[var(--amber)]">
                   <span>{fix.device.kind === "extract" ? "add an extract" : "add a supply fan"}</span>
                   {applied && <span className="text-[var(--ok)]">applied</span>}
