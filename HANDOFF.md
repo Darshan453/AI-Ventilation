@@ -309,6 +309,69 @@ Recording landmines, all previously hit:
 
 ---
 
+### 6.10 3D thermal twin — `/thermal` (added 2026-11-25)
+
+New route, independent of the CAD twin and `flow.ts` (neither was changed). A representative
+melt & pour bay (48×24×10 m) with a real 3D buoyant-flow + heat solver, baseline vs retrofit over
+a full shift, WBGT/hotspot/ACH/kWh KPIs, the write-up's "saving counts only if thermal does not
+worsen" verdict, section/slice/sensor-IDW views, airflow particles, walk mode with a live probe,
+and a 7-step **Demo tour** whose captions read the live KPIs. Linked from `/projects`.
+
+- Code: `apps/web/src/lib/thermal/*` (solver, run, physics, kpi, worker, precomputed, pilot) and
+  `apps/web/src/components/thermal/*`.
+- Default runs ship precomputed in `apps/web/public/thermal/` (9.4 MB) so the page opens instantly;
+  any change to the measures re-runs live in two Web Workers (slow in background/headless Chrome —
+  the OS parks it on efficiency cores; foreground is faster).
+- Honesty: see `REAL-VS-SIMULATED.md` § "3D thermal twin". The layout is NOT Plant 4/5.
+
+### 6.11 Plan → live 3D, website, and a 4-minute run-of-show (added 2026-11-25)
+
+- `/simulate`: load a plan (project `?project=ID`, twin JSON, or sample factory) → click a room → edit
+  heat loads → live 3D. The project viewer HUD has a **3D THERMAL SIM** button that opens it.
+- `/thermal`: pilot bay — Live / Shift report switch, 7-step Demo tour (report mode).
+- Site: nav now has Live twin · Simulate a plan · Method & Q&A; home hero points at them; `/method`
+  holds the jury Q&A; FAQ "Is this CFD?" updated.
+- Code: `lib/thermal/{solver (AIR/SOLID/SPACE cells, wall fans, envelope), fromScene, sampleScene,
+  liveWorker, useLiveSim}`, `components/thermal/{ZoneModel, LivePanel, PlanSimulate}`.
+- Checks: `npx tsx scripts/zone-check.ts <twin.json> [zoneId] [hours]` (lists rooms or runs one).
+
+Run-of-show (≈4 min): `/thermal` → **Demo tour** (90 s, captions read live KPIs) → switch to **Live**,
+drag the clock to 15:00, untick a door, watch the field respond (30 s) → `/simulate` → **sample
+factory** (or load the BEC twin JSON) → pick the hottest room → **Open in live 3D** → raise the
+PROPOSED fan, point at ACH and WBGT changing, and at the energy-balance line (60 s) → `/method` for
+questions. Say "in our model" for every number; the layout is representative.
+
+Updated run-of-show (§6.12): `/simulate` now opens **your plant drawing** — show the trace over the
+drawing, pick **Production hall**, keep weather **Coimbatore · 2 May 2024**, Open in live 3D, raise the
+three proposed extracts → then `/evidence` to answer "where is your data from?".
+
+### 6.12 The team's plant drawing, real weather, and calibration (added 2026-11-25)
+
+- **Plant drawing → scene.** `public/plans/plant-drawing.png` (650 × 400 px raster, Spanish labels, no
+  dimensions) was traced by hand into `lib/thermal/plantScene.ts`: 10 rooms, 25 doors + 3 wall windows, 28 objects.
+  Scale from the docked trailers (~60 px ≈ 13.6 m → 0.225 m/px, 9 m bays, building ≈ 90 × 67.5 m).
+  Process names are our reading of the symbols; doors sit at breaks/marks on the drawing. Both need
+  site confirmation. `/simulate` opens this plant by default, with the drawing as an underlay.
+  The auto-trace pipeline was not used: the raster is too small/busy, and the Atlas provider is set.
+- **Advisor** now proposes up to four high-level extracts, sized Q = load / (ρ·cp·4 K), split ≤ 9 m³/s each.
+- **Real weather.** `lib/thermal/weather.ts` holds ERA5 hourly outdoor data (Open-Meteo archive) for
+  the Coimbatore grid cell: 2 May 2024 (hot + humid, default) and 29 Apr 2024 (hottest), plus daily
+  max/min for Mar–May 2024. `climate.hourly` drives outdoor air and scales roof gain by measured GHI.
+- **Calibration.** `scripts/calibrate.ts --synthesize` runs an identical-twin test (hidden heat ×1.30,
+  σ 0.3 K noise, +0.25 K bias on one node), fits a heat multiplier on all-but-one worker node, scores
+  the held-out node, and writes `lib/thermal/reference/calibration.json` and
+  `public/reference/demo-loggers-2024-05-02.csv` (header says SYNTHETIC). With real loggers:
+  `--loggers file.csv` (`timestamp,node,temp_c,rh_pct`).
+- **Benchmark vs measured foundry WBGT.** `scripts/benchmark.ts` runs the pilot baseline on both ERA5
+  days, 10:00–14:00, and writes `lib/thermal/reference/benchmark.json`. Against published measurements
+  (Sharma et al., Work 2025, doi:10.1177/10519815241289664: furnace 33.54 ± 0.78, pouring 32.93 ± 0.66 °C;
+  Jafari et al., Int J Biometeorol 2020, doi:10.1007/s00484-020-01874-4: foundry 32.97 ± 3.22 °C):
+  pouring 33.8 / 32.8 and whole bay 32.6 / 31.6 are inside the bands; furnace operator 36.0 / 35.1 is
+  1.5–2.5 K above the measured mean. Section ranking matches. Other plants — a benchmark, not validation.
+- **`/evidence` (nav: Data)** shows the three layers — REAL weather, PUBLISHED studies
+  (Krishnamurthy 2017 doi:10.1016/j.shaw.2016.08.005; Venugopal 2016 doi:10.3390/ijerph13010089),
+  SYNTHETIC loggers — and what the calibration does and does not prove.
+
 ## 7. Numbers used in the demo and what they actually are
 
 | Figure | Where | What it is |
