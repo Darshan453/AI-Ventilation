@@ -86,6 +86,9 @@ export default function ProjectsPage() {
                 >
                   {loading ? "Refreshing…" : "Refresh"}
                 </button>
+                <Link href="/thermal" className="l-btn l-btn-s">
+                  3D thermal twin
+                </Link>
                 <Link href="/projects/new" className="l-btn l-btn-light l-btn-s">
                   New project
                 </Link>
