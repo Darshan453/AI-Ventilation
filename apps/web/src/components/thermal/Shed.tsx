@@ -554,8 +554,8 @@ function Shields({ spec }: { spec: ShedSpec }) {
 
 // ------------------------------------------------------------------ root
 
-export function Shed({ spec, domain, cutaway, retrofit, shields, speeds }: {
-  spec: ShedSpec; domain: SolverDomain; cutaway: boolean; retrofit: boolean; shields: boolean; speeds: FanSpeedRef;
+export function Shed({ spec, domain, cutaway, retrofit, shields, speeds, xray = false }: {
+  spec: ShedSpec; domain: SolverDomain; cutaway: boolean; retrofit: boolean; shields: boolean; speeds: FanSpeedRef; xray?: boolean;
 }) {
   const tex = useTextures();
   const sandMat = useMemo(() => new THREE.MeshStandardMaterial({ map: tex.sand, roughness: 1 }), [tex]);
@@ -564,7 +564,7 @@ export function Shed({ spec, domain, cutaway, retrofit, shields, speeds }: {
     <group>
       <FloorMarkings spec={spec} tex={tex} />
       <Envelope spec={spec} domain={domain} cutaway={cutaway} tex={tex} />
-      <Frame spec={spec} />
+      {!xray && <Frame spec={spec} />}
       {spec.sources.map((s) => {
         if (s.kind === "furnace") return <Furnace key={s.id} b={s.box} />;
         if (s.kind === "pouring") return <PourStation key={s.id} b={s.box} sandMat={sandMat} />;
