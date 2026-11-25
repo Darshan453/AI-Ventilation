@@ -143,7 +143,8 @@ export default function SensingPanel() {
                 Live nodes → MQTT → PostgreSQL → hotspot rule → fan control
               </div>
               <div className="mono text-[9.5px] uppercase tracking-[0.18em] text-[var(--faint)]">
-                {state?.pilot.zone_name ?? "pilot zone"} · {state?.nodes.length ?? 0} nodes ·{" "}
+                {state?.pilot.zone_name ?? "pilot zone"} · {state?.pilot.zone_id} ·{" "}
+                {state?.nodes.length ?? 0} nodes ·{" "}
                 {state?.pilot.threshold_c ?? 34} °C threshold · simulated readings
               </div>
             </div>

@@ -176,15 +176,15 @@ export default function VentPanel() {
 
           <Section n="06" title="Pilot area for the measured trial">
             <div className="grid grid-cols-2 gap-2">
-              <Stat label="pilot zone" value={pilot.name} sub="selected from model hotspot #1" />
+              <Stat label="pilot zone" value={pilot.name} sub="model hotspot #1 · worst exposure" />
               <Stat label="model exposure cut" value={`−${pilot.exposure_cut_pct.toFixed(0)}%`} sub="well-mixed estimate" tone="ok" />
               <Stat label="model PM cut" value={`−${pilot.pm_cut_pct.toFixed(0)}%`} sub="30% capture assumed" tone="ok" />
               <Stat label="model temp drop" value={`−${pilot.temp_drop_c.toFixed(1)} °C`} sub="well-mixed estimate" tone="ok" />
             </div>
-            <div className="mono mt-2 text-[10px] leading-4 text-[var(--muted)]">
-              The measured before/after is not in this report. It comes from the sensing testbed
-              (ten nodes → MQTT → PostgreSQL, hotspot rule and fan control running live) in the
-              milling/sifting room, used here as the stand-in for this pilot zone. Open SENSING.
+            <div className="mono mt-2 rounded border border-[rgba(245,165,36,0.35)] bg-[var(--amber-soft)] px-2 py-1.5 text-[10px] leading-4 text-[var(--amber)]">
+              SENSING STAND-IN — the testbed runs in the milling/sifting room (zone-019), not this
+              zone. Its measured before/after is not in this report: ten nodes → MQTT → PostgreSQL,
+              hotspot rule and fan control running live. Open SENSING.
             </div>
           </Section>
         </div>
