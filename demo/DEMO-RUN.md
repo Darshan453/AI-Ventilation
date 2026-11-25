@@ -1,7 +1,7 @@
 # VentTwin — demo run book
 
-Two things live here: the **5½-minute narrated video** (`demo/venttwin-demo.mp4`,
-5:27, voice-over mixed in) and the **3½-minute live run** for judging.
+Two things live here: the **5-minute narrated video** (`demo/venttwin-demo.mp4`,
+5:17, voice-over mixed in) and the **3½-minute live run** for judging.
 
 Project in both: `prj_ddbc7ce812` — "BEC Chemicals factory (CAD)", 107 zones,
 1 015 walls, 66 equipment, 53 traced doors. Pilot testbed: zone-019
@@ -22,7 +22,7 @@ Three sentences to have ready before anyone asks:
 
 ---
 
-## Part 1 — the video (5:27, narrated)
+## Part 1 — the video (5:17, narrated)
 
 Timestamps are the actual recording. The voice track is mixed at −16 LUFS; no
 speaker needed — but the transcript is below if you want to narrate over it
@@ -40,18 +40,18 @@ muted.
 > Every room and every door comes from the vector line-work of that sheet, so
 > the geometry is the plant as drawn.
 
-### [0:31] Zoom in — the screening airflow field
+### [0:32] Zoom in — the screening airflow field
 
 > The arrows are our screening airflow field — cross-draft, machine plumes,
 > existing fans and ducts, solved on a grid. A fast model, not CFD: it answers
 > a what-if in about a second.
 
-### [0:53] The source drawing under the twin
+### [0:57] The source drawing under the twin
 
 > The source drawing sits under the twin — rooms, doors, machines, all on the
 > same coordinates.
 
-### [1:09] Doors — buoyancy exchange
+### [1:10] Doors — buoyancy exchange
 
 > Doors are not decoration. Each of the fifty-three is a traced opening, and it
 > moves air: buoyancy exchange, q = ⅓·Cd·W·H^1.5·√(gΔT/T). Close this one —
@@ -66,7 +66,7 @@ muted.
 >
 > Still air is what a dust or heat problem looks like before anyone measures it.
 
-### [2:13] Flow advisor
+### [2:12] Flow advisor
 
 > So the advisor finds the still air first. Still means under 0.25 m/s — and in
 > our screening model, ninety-one percent of this floor is still air.
@@ -83,7 +83,7 @@ muted.
 > one fan fix a whole room? The model gives the jet the whole zone — the far
 > corner will not be zero in reality. That is what the measured pilot is for.
 
-### [3:10] Vent report — the honest boxes (zoomed)
+### [3:09] Vent report — the honest boxes (zoomed)
 
 > The report writes the model down honestly. Baseline air changes per hour —
 > not measured: there is no anemometer grid on site.
@@ -96,32 +96,32 @@ muted.
 > Proposed fan energy we can count — kilowatts times hours. Baseline energy:
 > not metered, so we claim no saving.
 
-### [3:50] Whole floor
+### [3:48] Whole floor
 
 > The whole floor, room by room — a hundred and twenty-one modelled sensor
 > nodes across every traced room.
 
-### [3:59] Pilot area — said out loud
+### [3:57] Pilot area — said out loud
 
 > The pilot card names the worst room, the technical area. The measured testbed
 > runs in the milling sifting room instead — the report says so. Open sensing:
 > that is where the real pipeline lives.
 
-### [4:15] SENSING — simulated readings, real pipeline
+### [4:12] SENSING — simulated readings, real pipeline
 
 > This is the testbed. Ten nodes publish over MQTT into a real broker, a real
 > ingestion service, real Postgres — the same payload an ESP32 sends. The
 > readings are simulated; the pipeline is real.
 >
-> Two untouched baseline days, then control days — hotspots drop from seven
-> nodes to five, and each shift's fan energy is counted.
+> Two untouched baseline days, then control days — once control kicks in the
+> hotspot count falls, and each shift's fan energy is counted.
 >
 > The fan is mandatory extract while a shift is occupied.
 >
 > Try to stop it. Refused — the interlock, and the log records the blocked
 > override.
 
-### [5:09] Close
+### [4:59] Close
 
 > So: a twin from their drawing, doors that move air, a screening model that
 > answers what-if in a second, and a sensing pipeline that will prove it on the
