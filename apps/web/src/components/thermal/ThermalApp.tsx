@@ -5,13 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { computeKpis, fanKwSeries, workerMaxWbgtSeries, workerMeanSeries, type Kpis } from "@/lib/thermal/kpi";
 import { PILOT_ZONE, SHIFTS, defaultScenarios } from "@/lib/thermal/pilot";
 import { buildDomain, SHIELD_EFFECTIVENESS } from "@/lib/thermal/run";
-import type { ScenarioConfig } from "@/lib/thermal/types";
+import type { ScenarioConfig, ShedSpec } from "@/lib/thermal/types";
+import { useLiveSim } from "@/lib/thermal/useLiveSim";
+import { LivePanel } from "./LivePanel";
 import { sampleCell, snapshotPair, useThermalSim } from "@/lib/thermal/useThermalSim";
 import { EXCESS_MAX, EXCESS_MIN, LEGEND_STOPS, excessColor, hotShare, type LayerState } from "./FieldLayers";
 import { ShiftChart } from "./ShiftChart";
 import { ThermalScene, type CamGoal, type WalkerProbe } from "./ThermalScene";
 
-const SPEC = PILOT_ZONE;
 const C_BASE = "#c97a12";
 const C_RETRO = "#1f9fae";
 const C_OUT = "#6b7c8c";
@@ -58,7 +59,12 @@ function Delta({ a, b, d = 1, lowerIsBetter = true, unit = "", pct = false }: {
   return <span className={`tt-delta ${better ? "good" : worse ? "bad" : ""}`}>{diff < -1e-9 ? "▼ " : diff > 1e-9 ? "▲ " : ""}{txt}</span>;
 }
 
-export default function ThermalApp() {
+export default function ThermalApp({ spec = PILOT_ZONE, startLive = false, onBack }: {
+  spec?: ShedSpec; startLive?: boolean; onBack?: () => void;
+}) {
+  const SPEC = spec;
+  const isPilot = spec === PILOT_ZONE;
+  const [mode, setMode] = useState<"report" | "live">(startLive ? "live" : "report");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [draft, setDraft] = useState<Settings>(DEFAULT_SETTINGS);
   const configs = useMemo(() => configsFor(settings), [settings]);
@@ -75,13 +81,20 @@ export default function ThermalApp() {
   const [tour, setTour] = useState<number | null>(null);
 
   useEffect(() => {
+    if (mode !== "report") return;
     let cancelled = false;
     setMinute(0);
-    load(configs, settings.dt).then((ok) => { if (!ok && !cancelled) run(configs, settings.dt); });
+    (isPilot ? load(configs, settings.dt) : Promise.resolve(false)).then((ok) => { if (!ok && !cancelled) run(configs, settings.dt); });
     return () => { cancelled = true; };
-  }, [configs, settings.dt, run, load]);
+  }, [configs, settings.dt, run, load, mode, isPilot]);
 
-  const live = scenarios[viewIdx] ?? null;
+  const initialLive = useMemo(() => ({
+    hour: 13, tMax: settings.tMax, shields: false, closed: [] as string[],
+    speeds: Object.fromEntries(SPEC.fans.map((f) => [f.id, f.retrofit ? 0 : 1])),
+  }), [SPEC, settings.tMax]);
+  const liveSim = useLiveSim(mode === "live" ? SPEC : null, initialLive, configs[1]);
+
+  const live = mode === "live" ? liveSim.live : scenarios[viewIdx] ?? null;
   const base = scenarios[0], retro = scenarios[1];
   const available = live ? Math.max(0, live.rows.length - 1) : 0;
   const shiftMin = settings ? 8 * 60 : 480;
@@ -122,8 +135,12 @@ export default function ThermalApp() {
     return () => clearInterval(id);
   }, [view, live]);
 
-  const domain = useMemo(() => buildDomain(SPEC, live?.config.retrofitMode != null, live?.config.shields ?? false).domain,
-    [live?.config.retrofitMode, live?.config.shields]);
+  const liveClosedKey = liveSim.controls.closed.join(",");
+  const domain = useMemo(() => mode === "live"
+    ? buildDomain(SPEC, true, liveSim.controls.shields, new Set(liveSim.controls.closed)).domain
+    : buildDomain(SPEC, live?.config.retrofitMode != null, live?.config.shields ?? false).domain,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  [SPEC, mode, live?.config.retrofitMode, live?.config.shields, liveSim.controls.shields, liveClosedKey]);
 
   // like-for-like KPIs over the minutes both scenarios have computed
   const common = Math.min(base?.rows.length ?? 0, retro?.rows.length ?? 0);
@@ -227,15 +244,21 @@ export default function ThermalApp() {
           hotNodes={hotNodes} probe={probe} camGoal={camGoal} />
 
         <header className="tt-top">
-          <Link href="/projects" className="tt-back">← VentTwin</Link>
+          {onBack ? <button className="tt-back" onClick={onBack}>← Zones</button> : <Link href="/" className="tt-back">← VentTwin</Link>}
           <div>
             <div className="tt-title">{SPEC.name}</div>
             <div className="tt-sub">3D thermal twin · {SPEC.L}×{SPEC.W}×{SPEC.H} m · {SPEC.sensors.length - 1} nodes + outdoor · {SPEC.subtitle}</div>
           </div>
-          <span className="tt-badge" title={SPEC.subtitle}>SIMULATION · REPRESENTATIVE LAYOUT</span>
-          <button className="tt-tour" disabled={!done} onClick={() => setTour(tour === null ? 0 : null)}>
-            {tour === null ? "▶ Demo tour" : "■ Stop tour"}
-          </button>
+          <span className="tt-badge" title={SPEC.subtitle}>SIMULATION · {SPEC.plan ? "FROM YOUR PLAN" : "REPRESENTATIVE LAYOUT"}</span>
+          <div className="tt-mode">
+            <button className={mode === "live" ? "on" : ""} onClick={() => { setTour(null); setMode("live"); }}>Live</button>
+            <button className={mode === "report" ? "on" : ""} onClick={() => setMode("report")}>Shift report</button>
+          </div>
+          {isPilot && mode === "report" && (
+            <button className="tt-tour" disabled={!done} onClick={() => setTour(tour === null ? 0 : null)}>
+              {tour === null ? "▶ Demo tour" : "■ Stop tour"}
+            </button>
+          )}
         </header>
         {tour !== null && tourSteps[tour] && (
           <div className="tt-caption">
@@ -244,7 +267,7 @@ export default function ThermalApp() {
           </div>
         )}
 
-        <div className="tt-scn">
+        <div className="tt-scn" hidden={mode === "live"}>
           {scenarios.map((sc, i) => (
             <button key={sc.config.id} className={`tt-scn-btn ${viewIdx === i ? "on" : ""}`} onClick={() => setViewIdx(i)}
               style={{ borderColor: viewIdx === i ? (i === 0 ? C_BASE : C_RETRO) : undefined }}>
@@ -313,7 +336,7 @@ export default function ThermalApp() {
           </div>
         )}
 
-        <div className="tt-timeline">
+        <div className="tt-timeline" hidden={mode === "live"}>
           <button className="tt-play" onClick={() => {
             if (minute >= shiftMin - 1) setMinute(0);
             setPlaying(!playing);
@@ -334,8 +357,12 @@ export default function ThermalApp() {
       </div>
 
       <aside className="tt-panel">
+        {mode === "live" ? (
+          <LivePanel spec={SPEC} live={liveSim.live} stats={liveSim.stats} controls={liveSim.controls} running={liveSim.running}
+            setFan={liveSim.setFan} setOpening={liveSim.setOpening} setShields={liveSim.setShields} setHour={liveSim.setHour} pause={liveSim.pause} />
+        ) : (<>
         <section className="tt-verdict">
-          <div className="tt-k">PILOT RESULT · {SHIFTS.find((s) => s.startHour === settings.startHour)?.label ?? "shift"} · hot day {settings.tMax} °C</div>
+          <div className="tt-k">PILOT RESULT · {SHIFTS.find((s) => s.startHour === settings.startHour)?.label ?? "shift"} · {SPEC.climate.hourly ? SPEC.climate.hourly.label : `hot day ${settings.tMax} °C`}</div>
           {kBase && kRetro ? (
             <>
               <div className="tt-hero">
@@ -393,7 +420,9 @@ export default function ThermalApp() {
           <label><input type="checkbox" checked={draft.vfd} onChange={(e) => setDraft({ ...draft, vfd: e.target.checked })} />
             VFD control of existing fans <small>on worker-zone excess over outdoor · 40% interlocked minimum</small></label>
           <label><input type="checkbox" checked={draft.extract} onChange={(e) => setDraft({ ...draft, extract: e.target.checked })} />
-            Targeted roof extract over melt/pour + make-up air <small>RX-1, RX-2, MA-1</small></label>
+            {SPEC.plan
+              ? <>Proposed high-level extracts <small>{SPEC.fans.filter((f) => f.proposed).map((f) => f.id).join(", ") || "none"} · sized by the advisor</small></>
+              : <>Targeted roof extract over melt/pour + make-up air <small>RX-1, RX-2, MA-1</small></>}</label>
           <label><input type="checkbox" checked={draft.shields} onChange={(e) => setDraft({ ...draft, shields: e.target.checked })} />
             Radiant shields at furnaces + pour <small>assumed {Math.round(SHIELD_EFFECTIVENESS * 100)}% interception — verify on site</small></label>
           <label className="tt-range">Control setpoint: {draft.setpoint.toFixed(1)} K above outdoor
@@ -405,8 +434,8 @@ export default function ThermalApp() {
                 {SHIFTS.map((s) => <option key={s.id} value={s.startHour}>{s.label}</option>)}
               </select>
             </label>
-            <label>Hot-day max
-              <select value={draft.tMax} onChange={(e) => setDraft({ ...draft, tMax: Number(e.target.value) })}>
+            <label>{SPEC.climate.hourly ? "Weather (real, hourly)" : "Hot-day max"}
+              <select value={draft.tMax} disabled={!!SPEC.climate.hourly} onChange={(e) => setDraft({ ...draft, tMax: Number(e.target.value) })}>
                 {[32, 35, 37, 40, 42].map((t) => <option key={t} value={t}>{t} °C</option>)}
               </select>
             </label>
@@ -454,6 +483,7 @@ export default function ThermalApp() {
               dt {base.dt} s · mean energy-balance correction {fmt(((base.meanCorrection ?? 0) * 100), 1)}% / {fmt(((retro.meanCorrection ?? 0) * 100), 1)}% per step.</p>
           )}
         </section>
+        </>)}
       </aside>
     </div>
   );

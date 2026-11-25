@@ -2,7 +2,7 @@
 // Live mode: steps the solver continuously at a fixed clock hour and streams the field ~4×/s.
 // Fans, doors, shields and the hour can be changed while it runs; the field responds within seconds.
 import { buildDomain, irradianceAt, sampleSensors } from "./run";
-import { outdoorTemp, roofGain } from "./physics";
+import { outdoorAt, roofAt } from "./physics";
 import { ThermalSolver } from "./solver";
 import type { FanSample, ShedSpec } from "./types";
 
@@ -35,7 +35,7 @@ function rebuild(fresh: boolean) {
   fanIds = ids;
   if (fresh || !solver) {
     solver = new ThermalSolver(domain);
-    const t = outdoorTemp(hour, spec.climate.tMin, tMax);
+    const t = outdoorAt(spec.climate, hour, tMax);
     solver.init(t + 2, t);
     simSeconds = 0;
   } else solver.rebuild(domain);
@@ -45,8 +45,8 @@ function rebuild(fresh: boolean) {
 
 function applyConditions() {
   if (!solver || !spec) return;
-  solver.tOut = outdoorTemp(hour, spec.climate.tMin, tMax);
-  solver.roofWm2 = roofGain(hour, spec.climate.roofPeakWm2);
+  solver.tOut = outdoorAt(spec.climate, hour, tMax);
+  solver.roofWm2 = roofAt(spec.climate, hour);
   fanIds.forEach((id, i) => { solver!.fanSpeed[i] = speeds[id] ?? 0; });
 }
 

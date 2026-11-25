@@ -9,6 +9,7 @@ import type { MinuteRow, ShedSpec } from "@/lib/thermal/types";
 import type { LiveScenario } from "@/lib/thermal/useThermalSim";
 import { FieldLayers, excessColor, type LayerState } from "./FieldLayers";
 import { Shed, type FanSpeedRef } from "./Shed";
+import { ZoneModel } from "./ZoneModel";
 
 // ------------------------------------------------------------------ sensors
 
@@ -69,15 +70,15 @@ export interface CamGoal { pos: [number, number, number]; target: [number, numbe
 
 const HOME: CamGoal = { pos: [41, 18.5, -9.5], target: [21, 1.0, 13.5], key: 0 };
 
-function Orbit({ enabled, goal }: { enabled: boolean; goal: CamGoal | null }) {
+function Orbit({ enabled, goal, home }: { enabled: boolean; goal: CamGoal | null; home: CamGoal }) {
   const { camera, gl } = useThree();
   const ctl = useRef<OrbitControls | null>(null);
   const anim = useRef<{ p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; t: number } | null>(null);
   useEffect(() => {
     if (!enabled) return;
-    camera.position.set(...HOME.pos);
+    camera.position.set(...home.pos);
     const c = new OrbitControls(camera, gl.domElement);
-    c.target.set(...HOME.target);
+    c.target.set(...home.target);
     c.enableDamping = true;
     c.dampingFactor = 0.08;
     c.maxPolarAngle = Math.PI * 0.49;
@@ -86,7 +87,7 @@ function Orbit({ enabled, goal }: { enabled: boolean; goal: CamGoal | null }) {
     c.update();
     ctl.current = c;
     return () => { c.dispose(); ctl.current = null; };
-  }, [enabled, camera, gl]);
+  }, [enabled, camera, gl, home]);
   useEffect(() => {
     const c = ctl.current;
     if (!goal || !c) return;
@@ -122,7 +123,8 @@ function Walk({ enabled, spec, solid, probe }: {
   const pitch = useRef(-0.05);
   useEffect(() => {
     if (!enabled) return;
-    camera.position.set(4, 1.7, 11.5);
+    const start = spec.stations[0] ?? { x: spec.L / 2, z: spec.W / 2 };
+    camera.position.set(start.x - 1.5, 1.7, start.z - 1.5);
     yaw.current = -Math.PI / 2 - 0.35;
     pitch.current = -0.05;
     const el = gl.domElement;
@@ -150,6 +152,7 @@ function Walk({ enabled, spec, solid, probe }: {
       window.removeEventListener("keyup", ku);
       keys.current = {};
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, camera, gl]);
   const free = (x: number, z: number) => {
     if (x < 0.4 || z < 0.4 || x > spec.L - 0.4 || z > spec.W - 0.4) return false;
@@ -201,6 +204,13 @@ export interface SceneProps {
   camGoal: CamGoal | null;
 }
 
+/** Default orbit framing: the pilot's hand-tuned view, or a view scaled to a plan zone. */
+export function homeFor(spec: ShedSpec): CamGoal {
+  if (!spec.plan) return HOME;
+  const L = spec.L, W = spec.W, span = Math.max(L, W);
+  return { pos: [L / 2 + span * 0.55, spec.H + span * 0.55, -span * 0.35], target: [L / 2, 1, W / 2], key: 0 };
+}
+
 function FrameSync({ live, minute, rowRef, speeds, spec }: {
   live: LiveScenario | null; minute: number; rowRef: MutableRefObject<MinuteRow | null>; speeds: FanSpeedRef; spec: ShedSpec;
 }) {
@@ -230,15 +240,17 @@ export function ThermalScene(p: SceneProps) {
       {/* high-bay lights */}
       {[8, 20, 32, 44].map((x) => <pointLight key={x} position={[x, 8.6, 12]} intensity={10} distance={22} decay={1.6} color="#fff6e5" />)}
       <FrameSync live={p.live} minute={p.minute} rowRef={rowRef} speeds={speeds} spec={p.spec} />
-      <Shed spec={p.spec} domain={p.domain} cutaway={p.cutaway || p.view === "orbit"} retrofit={p.retrofit} shields={p.shields} speeds={speeds} />
+      {p.spec.plan && p.domain.cellType
+        ? <ZoneModel spec={p.spec} cellType={p.domain.cellType} cutaway={p.cutaway || p.view === "orbit"} speeds={speeds} />
+        : <Shed spec={p.spec} domain={p.domain} cutaway={p.cutaway || p.view === "orbit"} retrofit={p.retrofit} shields={p.shields} speeds={speeds} />}
       {p.live && (
-        <FieldLayers spec={p.spec} live={p.live} minute={p.minute} layers={p.layers} walk={p.view === "walk"}
+        <FieldLayers spec={p.spec} live={p.live} minute={p.minute} layers={p.layers} walk={p.view === "walk"} cellType={p.spec.plan ? p.domain.cellType : undefined}
           hotspotExcess={p.hotspotExcess} solid={p.domain.solid} />
       )}
       {p.spec.sensors.map((s, i) => s.role === "outdoor" ? null : (
         <SensorPod key={s.id} spec={p.spec} idx={i} rowRef={rowRef} hot={p.hotNodes.has(s.id)} />
       ))}
-      <Orbit enabled={p.view === "orbit"} goal={p.camGoal} />
+      <Orbit enabled={p.view === "orbit"} goal={p.camGoal} home={useMemo(() => homeFor(p.spec), [p.spec])} />
       <Walk enabled={p.view === "walk"} spec={p.spec} solid={p.domain.solid} probe={p.probe} />
     </Canvas>
   );

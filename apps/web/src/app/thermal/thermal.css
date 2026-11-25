@@ -146,3 +146,41 @@
   .tt-stage { height: 62vh; }
   .tt-panel { border-left: 0; border-top: 1px solid var(--line); }
 }
+.tt-mode { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: rgba(8,13,19,.86); }
+.tt-mode button { font: 700 11.5px var(--mono); letter-spacing: .04em; color: var(--muted); background: transparent; border: 0; padding: 8px 12px; cursor: pointer; }
+.tt-mode button.on { background: var(--amber); color: #111; }
+.tt-tag { font: 700 9.5px var(--mono); color: #071018; background: var(--cyan); padding: 1px 5px; border-radius: 4px; margin-left: 4px; }
+.tt-note { font-size: 12.5px; color: var(--faint); margin: 0; }
+.tt-back { cursor: pointer; }
+button.tt-back { font: 600 12px var(--mono); }
+
+/* /simulate */
+.ps-root { min-height: 100vh; padding: 20px 24px 48px; max-width: 1400px; margin: 0 auto; display: grid; gap: 16px; align-content: start; }
+.ps-head { display: flex; gap: 18px; align-items: flex-start; }
+.ps-head h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+.ps-head p { margin: 6px 0 0; color: var(--muted); max-width: 760px; line-height: 1.5; }
+.ps-sources { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.ps-sources button, .ps-file, .ps-link {
+  font: 600 12.5px var(--mono); color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px;
+  padding: 9px 12px; cursor: pointer; text-decoration: none;
+}
+.ps-sources button.on { background: var(--amber); color: #111; border-color: var(--amber); }
+.ps-file input { display: none; }
+.ps-link { color: var(--cyan); }
+.ps-msg { color: var(--muted); }
+.ps-err { color: #ffd1cd; background: rgba(244,113,106,.08); border: 1px solid rgba(244,113,106,.45); padding: 10px 12px; border-radius: 9px; }
+.ps-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+.ps-plan { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
+.ps-svg { width: 100%; height: auto; max-height: 70vh; background: #0a1017; border-radius: 10px; }
+.ps-side { display: grid; gap: 14px; }
+.ps-pick { font: 600 11px var(--mono); color: var(--cyan); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; cursor: pointer; }
+.ps-pick:disabled { color: var(--faint); cursor: default; }
+.ps-heat { display: grid; grid-template-columns: 1fr 86px 86px; gap: 8px; align-items: end; font-size: 12.5px; }
+.ps-heat small { display: block; color: var(--faint); font: 10.5px var(--mono); }
+.ps-heat label { display: grid; gap: 3px; font: 10.5px var(--mono); color: var(--faint); }
+.ps-heat input { width: 100%; font: 12px var(--mono); color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.ps-toggle { font: 11.5px var(--mono); color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.ps-weather { display: grid; gap: 4px; font: 11px var(--mono); color: var(--faint); }
+.ps-weather select { font: 12px var(--mono); color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }
+.ps-weather small { font-size: 10.5px; line-height: 1.4; }
+@media (max-width: 900px) { .ps-grid { grid-template-columns: 1fr; } .ps-head { flex-direction: column; } }

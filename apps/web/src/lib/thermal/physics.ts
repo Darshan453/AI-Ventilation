@@ -23,6 +23,20 @@ export function roofGain(hour: number, peak: number): number {
   return s > 0 ? peak * s : 0;
 }
 
+type Climate = { tMin: number; roofPeakWm2: number; hourly?: { T: number[]; SW?: number[] } };
+const lerp24 = (a: number[], hour: number) => {
+  const h = ((hour % 24) + 24) % 24, i = Math.floor(h), f = h - i;
+  return a[i] * (1 - f) + a[(i + 1) % 24] * f;
+};
+/** Outdoor dry-bulb: real hourly weather when the zone has it, else the design-day curve. */
+export function outdoorAt(c: Climate, hour: number, tMax: number): number {
+  return c.hourly ? lerp24(c.hourly.T, hour) : outdoorTemp(hour, c.tMin, tMax);
+}
+/** Roof gain: scaled by measured global horizontal irradiance when available (900 W/m² ≙ peak). */
+export function roofAt(c: Climate, hour: number): number {
+  return c.hourly?.SW ? (c.roofPeakWm2 * Math.max(0, lerp24(c.hourly.SW, hour))) / 900 : roofGain(hour, c.roofPeakWm2);
+}
+
 /** Saturation vapour pressure, Pa (Magnus–Alduchov). */
 export function psat(T: number): number {
   return 610.94 * Math.exp((17.625 * T) / (T + 243.04));

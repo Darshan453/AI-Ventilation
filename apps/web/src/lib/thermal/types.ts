@@ -24,8 +24,15 @@ export interface Patch {
 export interface Opening extends Patch {
   id: string;
   label: string;
-  kind: "door" | "louvre" | "roof-vent";
+  kind: "door" | "louvre" | "roof-vent" | "window";
+  /** Plan-derived zones: SPACE cells (flat indices) that form this opening. */
+  cells?: number[];
+  /** Plan-derived zones: where the opening leads. */
+  leadsTo?: "outdoors" | "adjacent room";
 }
+
+/** A fan face in a wall (plan-derived zones): axis 0=x,1=y,2=z face index, out = outward direction along the axis. */
+export interface WallFace { axis: 0 | 1 | 2; i: number; j: number; k: number; out: 1 | -1 }
 
 export interface Fan extends Patch {
   id: string;
@@ -39,6 +46,10 @@ export interface Fan extends Patch {
   retrofit?: boolean;
   /** Visual style. */
   mount: "wall" | "roof";
+  /** Plan-derived zones: the wall faces this fan occupies (overrides side/a/b). */
+  wallFaces?: WallFace[];
+  /** Proposed by the advisor rather than found on the plan. */
+  proposed?: boolean;
 }
 
 export interface HeatSource {
@@ -91,6 +102,18 @@ export interface ShedSpec {
   fans: Fan[];
   stations: Station[];
   sensors: SensorNode[];
+  /** Plan-derived zones: per-cell AIR/SOLID/SPACE grid and SPACE excess temperatures. */
+  grid?: { cellType: Uint8Array; spaceExcess: Float32Array };
+  /** Plan-derived zones: plan origin of the grid and geometry for rendering. */
+  plan?: {
+    projectId?: string;
+    zoneId: string;
+    origin: { x: number; z: number };
+    polygon: [number, number][];
+    openings: { id: string; label: string; kind: string; p: [number, number]; n: [number, number]; width: number; sill: number; height: number; leadsTo: string }[];
+    equipment: { id: string; label: string; category: string; box: Box3; heat: string; convW: number; radW: number }[];
+    notes: string[];
+  };
   climate: {
     tMin: number;
     tMax: number;
@@ -98,6 +121,8 @@ export interface ShedSpec {
     wGkg: number;
     /** Peak convective roof heat gain into the top air layer, W/m². */
     roofPeakWm2: number;
+    /** Optional real hourly weather (index = clock hour). Overrides tMin/tMax and the sun curve. */
+    hourly?: { label: string; T: number[]; SW?: number[] };
   };
 }
 
