@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useProjectStore } from "@/lib/store";
 import type { SceneGraph, WorldModelInfo } from "@/lib/types";
 
@@ -26,6 +28,7 @@ export default function Hud({
   onAlign: () => void;
   hasPlan?: boolean;
 }) {
+  const routeParams = useParams<{ id: string }>();
   const locked = useProjectStore((s) => s.locked);
   const pointerMode = useProjectStore((s) => s.pointerMode);
   const showCeiling = useProjectStore((s) => s.showCeiling);
@@ -305,6 +308,14 @@ export default function Hud({
             >
               VENT REPORT
             </button>
+            <Link
+              href={`/simulate?project=${encodeURIComponent(String(routeParams?.id ?? ""))}`}
+              className="btn h-8 px-3 text-[11px] mono"
+              style={{ background: "var(--cyan)", color: "#071018", display: "inline-flex", alignItems: "center" }}
+              title="Pick a room and run live 3D heat + airflow"
+            >
+              3D THERMAL SIM
+            </Link>
           </div>
         </div>
         <div className="mono flex items-center justify-between border-t border-[var(--line-soft)] px-4 py-1.5 text-[9px] uppercase tracking-[0.16em] text-[var(--faint)]">
