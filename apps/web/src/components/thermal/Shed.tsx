@@ -385,8 +385,9 @@ function FettlingBenches({ b }: { b: Box3 }) {
   );
 }
 
-function Worker({ st, spec }: { st: Station; spec: ShedSpec }) {
+export function Worker({ st, spec }: { st: Station; spec: ShedSpec }) {
   // Face the nearest heat source / machine.
+  if (!spec.sources.length) return null;
   let best = spec.sources[0], bd = Infinity;
   for (const s of spec.sources) {
     const cx = (s.box.x0 + s.box.x1) / 2, cz = (s.box.z0 + s.box.z1) / 2;

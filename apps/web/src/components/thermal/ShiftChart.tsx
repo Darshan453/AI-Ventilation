@@ -79,7 +79,7 @@ export function ShiftChart({ title, unit, series, minutes, cursor, startHour, he
             strokeDasharray={s.dashed ? "4 4" : undefined} strokeLinejoin="round" strokeLinecap="round" />
         ))}
         {/* direct labels at line ends */}
-        {series.filter((s) => !s.dashed).map((s) => {
+        {series.filter((s) => !s.dashed).length <= 2 && series.filter((s) => !s.dashed).map((s) => {
           const last = s.values.length - 1;
           if (last < 0 || !Number.isFinite(s.values[last])) return null;
           return (
@@ -89,7 +89,7 @@ export function ShiftChart({ title, unit, series, minutes, cursor, startHour, he
             </g>
           );
         })}
-        <line x1={x(cursor)} x2={x(cursor)} y1={padT} y2={H - padB} className="tt-cursor" />
+        {cursor >= 0 && <line x1={x(cursor)} x2={x(cursor)} y1={padT} y2={H - padB} className="tt-cursor" />}
         {hv !== null && (
           <g>
             <line x1={x(hv)} x2={x(hv)} y1={padT} y2={H - padB} className="tt-cross" />

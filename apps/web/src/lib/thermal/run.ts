@@ -1,5 +1,5 @@
-import { OPEN, ThermalSolver, WALL, type SolverDomain } from "./solver";
-import { WBGT_LIMIT, globeRise, outdoorTemp, rhFromW, roofGain, wbgtEstimate } from "./physics";
+import { AIR, OPEN, SOLID, SPACE, ThermalSolver, WALL, type FaceFan, type SolverDomain } from "./solver";
+import { WBGT_LIMIT, globeRise, outdoorAt, rhFromW, roofAt, wbgtEstimate } from "./physics";
 import type {
   FanMode, FanSample, MinuteRow, Patch, ScenarioConfig, ScenarioResult, ScenarioSummary, ShedSpec, Snapshot,
 } from "./types";
@@ -32,26 +32,41 @@ interface FanRuntime {
 }
 
 /** Rasterise the spec onto the 1 m grid. Retrofit fans exist only when the scenario installs them. */
-export function buildDomain(spec: ShedSpec, installRetrofit: boolean, shields = false): { domain: SolverDomain; fanIds: string[] } {
+export function buildDomain(spec: ShedSpec, installRetrofit: boolean, shields = false, closed: Set<string> = new Set()):
+  { domain: SolverDomain; fanIds: string[] } {
   const NX = spec.L, NY = spec.H, NZ = spec.W;
   const solid = new Uint8Array(NX * NY * NZ);
+  const cellType = spec.grid ? new Uint8Array(spec.grid.cellType) : new Uint8Array(NX * NY * NZ);
+  const spaceExcess = spec.grid ? new Float32Array(spec.grid.spaceExcess) : new Float32Array(NX * NY * NZ);
+  for (const o of spec.openings) if (o.cells && closed.has(o.id)) for (const q of o.cells) cellType[q] = SOLID;
   const heat = new Float32Array(NX * NY * NZ);
   const co2 = new Float32Array(NX * NY * NZ);
   const c = (i: number, j: number, k: number) => i + NX * (j + NY * k);
 
   for (const o of spec.obstacles) {
-    for (let k = o.box.z0; k < o.box.z1; k++)
-      for (let j = o.box.y0; j < o.box.y1; j++)
-        for (let i = o.box.x0; i < o.box.x1; i++) solid[c(i, j, k)] = 1;
+    for (let k = Math.max(0, o.box.z0); k < Math.min(NZ, o.box.z1); k++)
+      for (let j = Math.max(0, o.box.y0); j < Math.min(NY, o.box.y1); j++)
+        for (let i = Math.max(0, o.box.x0); i < Math.min(NX, o.box.x1); i++) if (cellType[c(i, j, k)] === AIR) cellType[c(i, j, k)] = SOLID;
   }
+  for (let q = 0; q < solid.length; q++) solid[q] = cellType[q] === SOLID ? 1 : 0;
   for (const s of spec.sources) {
     // A shield absorbs part of the radiant output and convects ~half of it into the plume at the source.
     const shieldConv = shields && SHIELDED_KINDS.has(s.kind) ? 0.5 * s.radW * SHIELD_EFFECTIVENESS : 0;
-    const cells: number[] = [];
-    for (let k = s.box.z0; k < s.box.z1; k++)
-      for (let j = s.box.y0; j < s.box.y1; j++)
-        for (let i = s.box.x0; i < s.box.x1; i++) if (!solid[c(i, j, k)]) cells.push(c(i, j, k));
-    for (const cell of cells) heat[cell] += (s.convW + shieldConv) / cells.length;
+    let cells: number[] = [];
+    const collect = (b: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }, skipInner: boolean) => {
+      const out: number[] = [];
+      for (let k = Math.max(0, b.z0); k < Math.min(NZ, b.z1); k++)
+        for (let j = Math.max(0, b.y0); j < Math.min(NY, b.y1); j++)
+          for (let i = Math.max(0, b.x0); i < Math.min(NX, b.x1); i++) {
+            if (skipInner && i >= s.box.x0 && i < s.box.x1 && k >= s.box.z0 && k < s.box.z1 && j < s.box.y1) continue;
+            if (cellType[c(i, j, k)] === AIR) out.push(c(i, j, k));
+          }
+      return out;
+    };
+    cells = collect(s.box, false);
+    // Solid equipment body: release the heat into the 1-cell air shell around (and above) it.
+    if (!cells.length) cells = collect({ x0: s.box.x0 - 1, x1: s.box.x1 + 1, y0: s.box.y0, y1: s.box.y1 + 1, z0: s.box.z0 - 1, z1: s.box.z1 + 1 }, true);
+    for (const cell of cells) heat[cell] += (s.convW + shieldConv) / Math.max(1, cells.length);
   }
   // Radiant output warms the floor and nearby equipment, which release it as convection at floor level.
   for (const s of spec.sources) {
@@ -65,7 +80,7 @@ export function buildDomain(spec: ShedSpec, installRetrofit: boolean, shields = 
         const dx = Math.max(0, Math.abs(i + 0.5 - cx) - (s.box.x1 - s.box.x0) / 2);
         const dz = Math.max(0, Math.abs(k + 0.5 - cz) - (s.box.z1 - s.box.z0) / 2);
         const d2 = dx * dx + dz * dz;
-        if (d2 > RADIANT_RADIUS * RADIANT_RADIUS || solid[c(i, 0, k)]) continue;
+        if (d2 > RADIANT_RADIUS * RADIANT_RADIUS || cellType[c(i, 0, k)] !== AIR) continue;
         const w = 1 / (1 + d2);
         cells.push({ cell: c(i, 0, k), w }); wsum += w;
       }
@@ -73,6 +88,7 @@ export function buildDomain(spec: ShedSpec, installRetrofit: boolean, shields = 
   }
   for (const st of spec.stations) {
     const i = Math.min(NX - 1, Math.floor(st.x)), k = Math.min(NZ - 1, Math.floor(st.z));
+    if (cellType[c(i, 1, k)] !== AIR) continue;
     co2[c(i, 1, k)] += CO2_PER_WORKER;
     heat[c(i, 1, k)] += 180; // metabolic + local
   }
@@ -102,21 +118,54 @@ export function buildDomain(spec: ShedSpec, installRetrofit: boolean, shields = 
     return n;
   };
 
-  for (const o of spec.openings) paint(o, OPEN);
+  for (const o of spec.openings) if (!o.cells && !closed.has(o.id)) paint(o, OPEN);
   const fans: SolverDomain["fans"] = [];
   const fanIds: string[] = [];
+  const faceFans: FaceFan[] = [];
   for (const f of spec.fans) {
     if (f.retrofit && !installRetrofit) continue;
     const idx = fans.length;
-    const faces = paint(f, idx);
+    let faces = 0;
+    if (f.wallFaces?.length) {
+      for (const wf of f.wallFaces) faceFans.push({ fan: idx, ...wf });
+      faces = f.wallFaces.length;
+    } else faces = paint(f, idx);
     fans.push({ kind: f.kind, faces: Math.max(1, faces), flow: f.flow });
     fanIds.push(f.id);
   }
-  return { domain: { NX, NY, NZ, solid, bx0, bx1, bz0, bz1, broof, fans, heat, co2, roofToFloor: ROOF_TO_FLOOR }, fanIds };
+  return {
+    domain: { NX, NY, NZ, solid, cellType, spaceExcess, bx0, bx1, bz0, bz1, broof, fans, faceFans, heat, co2, roofToFloor: ROOF_TO_FLOOR },
+    fanIds,
+  };
 }
 
 /** Radiant irradiance at a point from all radiant sources (isotropic point-source approximation), W/m². */
-function irradianceAt(spec: ShedSpec, x: number, y: number, z: number, shields: boolean): number {
+/** Read every sensor node from the current solver state (WBGT estimated at worker nodes). */
+export function sampleSensors(spec: ShedSpec, solver: ThermalSolver, sensorIrr: number[], wOut: number) {
+  const n = spec.sensors.length;
+  const T = new Float32Array(n), RH = new Float32Array(n), CO2 = new Float32Array(n);
+  const V = new Float32Array(n), WB = new Float32Array(n).fill(NaN);
+  const roofExcess = solver.roofWm2 / 5; // roof underside excess over air, K (rough)
+  spec.sensors.forEach((s, i) => {
+    if (s.role === "outdoor") {
+      T[i] = solver.tOut; RH[i] = rhFromW(solver.tOut, wOut); CO2[i] = solver.cOut; V[i] = 0;
+      return;
+    }
+    T[i] = solver.temperatureAt(s.x, s.y, s.z);
+    RH[i] = rhFromW(T[i], wOut + INDOOR_W_GAIN);
+    CO2[i] = solver.co2At(s.x, s.y, s.z);
+    V[i] = solver.speedAt(s.x, s.y, s.z);
+    if (s.role === "worker") {
+      // Roof radiant contribution: upper hemisphere sees the hot sheet roof (view ≈ 0.5).
+      const eRoof = 0.5 * 4 * 5.67e-8 * (T[i] + 273.15) ** 3 * roofExcess * 4;
+      const tg = T[i] + globeRise(sensorIrr[i] + eRoof, V[i]);
+      WB[i] = wbgtEstimate(T[i], RH[i], tg, V[i]);
+    }
+  });
+  return { T, RH, CO2, V, WB };
+}
+
+export function irradianceAt(spec: ShedSpec, x: number, y: number, z: number, shields: boolean): number {
   let e = 0;
   for (const s of spec.sources) {
     const radW = effectiveRadiant(s, shields);
@@ -169,10 +218,9 @@ export function runScenario(spec: ShedSpec, cfg: ScenarioConfig, opts: RunOption
   const sensorIrr = spec.sensors.map((s) => (s.role === "outdoor" ? 0 : irradianceAt(spec, s.x, s.y, s.z, cfg.shields)));
 
   const hour = (minuteFromStart: number) => cfg.startHour + minuteFromStart / 60;
-  const tMin = spec.climate.tMin;
   const wOut = spec.climate.wGkg;
 
-  const tStart = outdoorTemp(hour(-SPINUP_MIN), tMin, cfg.tMax);
+  const tStart = outdoorAt(spec.climate, hour(-SPINUP_MIN), cfg.tMax);
   solver.init(tStart + 3, tStart);
 
   /** Mean worker-height temperature minus outdoor (the controlled variable), K. */
@@ -222,8 +270,8 @@ export function runScenario(spec: ShedSpec, cfg: ScenarioConfig, opts: RunOption
 
   for (let m = -SPINUP_MIN; m < totalMin; m++) {
     const h = hour(m);
-    solver.tOut = outdoorTemp(h, tMin, cfg.tMax);
-    solver.roofWm2 = roofGain(h, spec.climate.roofPeakWm2);
+    solver.tOut = outdoorAt(spec.climate, h, cfg.tMax);
+    solver.roofWm2 = roofAt(spec.climate, h);
     const ctrl = controlT();
     fans = updateFans(ctrl);
     let outSum = 0, corr = 0;
@@ -238,26 +286,7 @@ export function runScenario(spec: ShedSpec, cfg: ScenarioConfig, opts: RunOption
       continue;
     }
 
-    const n = spec.sensors.length;
-    const T = new Float32Array(n), RH = new Float32Array(n), CO2 = new Float32Array(n);
-    const V = new Float32Array(n), WB = new Float32Array(n).fill(NaN);
-    const roofExcess = solver.roofWm2 / 5; // roof underside excess over air, K (rough)
-    spec.sensors.forEach((s, i) => {
-      if (s.role === "outdoor") {
-        T[i] = solver.tOut; RH[i] = rhFromW(solver.tOut, wOut); CO2[i] = solver.cOut; V[i] = 0;
-        return;
-      }
-      T[i] = solver.temperatureAt(s.x, s.y, s.z);
-      RH[i] = rhFromW(T[i], wOut + INDOOR_W_GAIN);
-      CO2[i] = solver.co2At(s.x, s.y, s.z);
-      V[i] = solver.speedAt(s.x, s.y, s.z);
-      if (s.role === "worker") {
-        // Roof radiant contribution: upper hemisphere sees the hot sheet roof (view ≈ 0.5).
-        const eRoof = 0.5 * 4 * 5.67e-8 * (T[i] + 273.15) ** 3 * roofExcess * 4;
-        const tg = T[i] + globeRise(sensorIrr[i] + eRoof, V[i]);
-        WB[i] = wbgtEstimate(T[i], RH[i], tg, V[i]);
-      }
-    });
+    const { T, RH, CO2, V, WB } = sampleSensors(spec, solver, sensorIrr, wOut);
     rows.push({
       minute: m, tOut: solver.tOut, T, RH, CO2, V, WBGT: WB, fans,
       ach: ((outSum / STEPS_PER_MIN) * 3600) / solver.fluidVolume, ctrlT: ctrl,
@@ -266,7 +295,7 @@ export function runScenario(spec: ShedSpec, cfg: ScenarioConfig, opts: RunOption
     // Worker-height (1.5 m = cell j=1 centre) hotspot accounting.
     for (let k = 0; k < NZ; k++)
       for (let i = 0; i < NX; i++) {
-        if (domain.solid[i + NX * (1 + NY * k)]) continue;
+        if (domain.cellType ? domain.cellType[i + NX * (1 + NY * k)] !== AIR : domain.solid[i + NX * (1 + NY * k)]) continue;
         if (solver.T[solver.pi(i, 1, k)] - solver.tOut >= cfg.hotspotExcess) hotCount[i + NX * k] += 1;
       }
 
@@ -315,7 +344,7 @@ function summarise(
   const { NX, NY, NZ } = domain;
   for (let k = 0; k < NZ; k++)
     for (let i = 0; i < NX; i++) {
-      if (domain.solid[i + NX * (1 + NY * k)]) continue;
+      if (domain.cellType ? domain.cellType[i + NX * (1 + NY * k)] !== AIR : domain.solid[i + NX * (1 + NY * k)]) continue;
       floor++;
       if (hotMap[i + NX * k] >= 0.1) hot++;
     }

@@ -20,7 +20,7 @@ export function LivePanel({ spec, live, stats, controls, running, setFan, setOpe
   return (
     <>
       <section className="tt-verdict">
-        <div className="tt-k">LIVE · {String(controls.hour).padStart(2, "0")}:00 conditions held · outdoor {f1(row?.tOut)} °C</div>
+        <div className="tt-k">LIVE · {String(controls.hour).padStart(2, "0")}:00 conditions held · outdoor {f1(row?.tOut)} °C{spec.climate.hourly ? ` · ${spec.climate.hourly.label} (ERA5)` : ""}</div>
         <div className="tt-hero">
           <div><span className="tt-hero-num">{f1(k?.workerExcess)}<small style={{ fontSize: 14 }}> K</small></span><span className="tt-hero-lab">worker zone above outdoor</span></div>
           <div><span className="tt-hero-num">{f1(k?.workerMaxWBGT)}</span><span className="tt-hero-lab">peak WBGT now, °C (est.)</span></div>

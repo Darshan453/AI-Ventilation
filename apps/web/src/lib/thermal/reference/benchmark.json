@@ -1,0 +1,112 @@
+{
+ "zone": "Pilot zone · Melt & pour bay",
+ "startHour": 10,
+ "hours": 4,
+ "scenario": "baseline",
+ "days": [
+  {
+   "day": "2024-05-02",
+   "label": "Coimbatore · 2 May 2024 · hot and humid",
+   "outdoorMean": 38.15,
+   "nodes": [
+    {
+     "id": "N1",
+     "label": "Furnace operator",
+     "wbgtMean": 36.04,
+     "wbgtSd": 0.9,
+     "wbgtMax": 37.78,
+     "airMean": 40.26,
+     "pctOver28": 100
+    },
+    {
+     "id": "N2",
+     "label": "Pouring",
+     "wbgtMean": 33.8,
+     "wbgtSd": 0.75,
+     "wbgtMax": 35.07,
+     "airMean": 39.9,
+     "pctOver28": 100
+    },
+    {
+     "id": "N3",
+     "label": "Mould line",
+     "wbgtMean": 32.39,
+     "wbgtSd": 0.72,
+     "wbgtMax": 33.29,
+     "airMean": 39.43,
+     "pctOver28": 100
+    },
+    {
+     "id": "N4",
+     "label": "Fettling bay",
+     "wbgtMean": 30.38,
+     "wbgtSd": 0.72,
+     "wbgtMax": 31.28,
+     "airMean": 38.61,
+     "pctOver28": 100
+    },
+    {
+     "id": "N5",
+     "label": "Shot blast",
+     "wbgtMean": 30.51,
+     "wbgtSd": 0.72,
+     "wbgtMax": 31.37,
+     "airMean": 38.76,
+     "pctOver28": 100
+    }
+   ]
+  },
+  {
+   "day": "2024-04-29",
+   "label": "Coimbatore · 29 Apr 2024 · hottest day of 2024 season",
+   "outdoorMean": 38.74,
+   "nodes": [
+    {
+     "id": "N1",
+     "label": "Furnace operator",
+     "wbgtMean": 35.05,
+     "wbgtSd": 1.01,
+     "wbgtMax": 36.9,
+     "airMean": 40.86,
+     "pctOver28": 100
+    },
+    {
+     "id": "N2",
+     "label": "Pouring",
+     "wbgtMean": 32.79,
+     "wbgtSd": 0.85,
+     "wbgtMax": 34.05,
+     "airMean": 40.51,
+     "pctOver28": 100
+    },
+    {
+     "id": "N3",
+     "label": "Mould line",
+     "wbgtMean": 31.37,
+     "wbgtSd": 0.85,
+     "wbgtMax": 32.4,
+     "airMean": 40.05,
+     "pctOver28": 100
+    },
+    {
+     "id": "N4",
+     "label": "Fettling bay",
+     "wbgtMean": 29.37,
+     "wbgtSd": 0.84,
+     "wbgtMax": 30.41,
+     "airMean": 39.21,
+     "pctOver28": 91
+    },
+    {
+     "id": "N5",
+     "label": "Shot blast",
+     "wbgtMean": 29.5,
+     "wbgtSd": 0.87,
+     "wbgtMax": 30.53,
+     "airMean": 39.37,
+     "pctOver28": 93
+    }
+   ]
+  }
+ ]
+}

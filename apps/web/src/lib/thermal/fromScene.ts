@@ -13,12 +13,12 @@ export const MAX_CELLS = 45000;
 
 /** Default heat by category: [convective W, radiant W] for heat class high / low. Indicative only. */
 const HEAT_TABLE: Record<string, { high: [number, number]; low: [number, number] }> = {
-  furnace: { high: [45000, 25000], low: [8000, 2000] },
-  oven: { high: [15000, 6000], low: [4000, 1000] },
-  boiler: { high: [15000, 6000], low: [4000, 1000] },
+  furnace: { high: [30000, 9000], low: [8000, 2000] },
+  oven: { high: [10000, 3000], low: [4000, 1000] },
+  boiler: { high: [12000, 3000], low: [4000, 1000] },
   dryer: { high: [12000, 3000], low: [3000, 0] },
   reactor: { high: [8000, 3000], low: [1500, 0] },
-  generator: { high: [20000, 2000], low: [5000, 0] },
+  generator: { high: [15000, 1000], low: [5000, 0] },
   compressor: { high: [8000, 0], low: [4000, 0] },
   machine: { high: [6000, 1000], low: [1500, 0] },
   chiller: { high: [6000, 0], low: [3000, 0] },
@@ -26,7 +26,7 @@ const HEAT_TABLE: Record<string, { high: [number, number]; low: [number, number]
   centrifuge: { high: [3000, 0], low: [1500, 0] },
   pump: { high: [1500, 0], low: [600, 0] },
   panel: { high: [800, 0], low: [300, 0] },
-  tank: { high: [4000, 1000], low: [0, 0] },
+  tank: { high: [3000, 500], low: [0, 0] },
 };
 const DEFAULT_HEAT = { high: [3000, 0] as [number, number], low: [300, 0] as [number, number] };
 const FURNACE_KINDS = new Set(["furnace", "oven"]);
@@ -39,6 +39,8 @@ export interface ZoneOptions {
   tMin?: number;
   tMax?: number;
   roofPeakWm2?: number;
+  /** Real hourly weather to drive the zone (overrides tMin/tMax). */
+  weather?: { label: string; T: number[]; SW?: number[]; wGkg: number };
   /** Per-object heat overrides (W). */
   heat?: Record<string, { convW: number; radW: number }>;
   projectId?: string;
@@ -118,7 +120,7 @@ export function buildZoneSpec(scene: SceneGraph, zoneId: string, opt: ZoneOption
   type Cand = { id: string; label: string; kind: Opening["kind"]; p: P2; n: P2; width: number; sill: number; height: number; other?: string | null };
   const cands: Cand[] = [];
   for (const d of scene.doors ?? []) {
-    if (d.zone_a !== zone.id && d.zone_b !== zone.id && distToPoly(poly, d.mid[0], d.mid[1]) > 1.0) continue;
+    if (distToPoly(poly, d.mid[0], d.mid[1]) > 2.5) continue;
     const other = d.zone_a === zone.id ? d.zone_b : d.zone_b === zone.id ? d.zone_a : null;
     cands.push({ id: d.id, label: d.name || "Door", kind: "door", p: d.mid, n: d.n, width: d.width, sill: 0, height: d.height || 2.1, other });
   }
@@ -131,7 +133,7 @@ export function buildZoneSpec(scene: SceneGraph, zoneId: string, opt: ZoneOption
       if (o.door_id && scene.doors?.length) continue;
       const s = o.start + o.width / 2;
       const p: P2 = [w.a[0] + t[0] * s, w.a[1] + t[1] * s];
-      if (distToPoly(poly, p[0], p[1]) > 1.0) continue;
+      if (distToPoly(poly, p[0], p[1]) > 2.5) continue;
       const kind: Opening["kind"] = o.type === "window" ? "window" : o.type === "vent" ? "louvre" : "door";
       cands.push({ id: `${w.id}-o${n}`, label: o.type === "window" ? "Window" : o.type === "vent" ? "Wall vent" : "Opening", kind, p, n: [-t[1], t[0]], width: o.width, sill: o.sill ?? 0, height: o.height || 2.1 });
     }
@@ -139,10 +141,24 @@ export function buildZoneSpec(scene: SceneGraph, zoneId: string, opt: ZoneOption
   const openings: Opening[] = [];
   const openGeom: NonNullable<ShedSpec["plan"]>["openings"] = [];
   const adj = opt.adjacentExcess ?? 1.5;
+  const snap = (x: number, z: number): { q: P2; t: P2 } => {
+    let best = Infinity, q: P2 = [x, z], t: P2 = [1, 0];
+    for (let i = 0, j = lpoly.length - 1; i < lpoly.length; j = i++) {
+      const [ax, az] = lpoly[j], [bx, bz] = lpoly[i];
+      const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
+      const tt = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (L * L)));
+      const qx = ax + tt * dx, qz = az + tt * dz, dd = Math.hypot(x - qx, z - qz);
+      if (dd < best) { best = dd; q = [qx, qz]; t = [dx / L, dz / L]; }
+    }
+    return { q, t };
+  };
+  const seen: P2[] = [];
   for (const cd of cands) {
-    const [px, pz] = local(cd.p[0], cd.p[1]);
-    let [nx, nz] = cd.n;
-    const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+    const sn = snap(...local(cd.p[0], cd.p[1]));
+    const [px, pz] = sn.q;
+    if (seen.some(([a, b]) => Math.hypot(a - px, b - pz) < Math.max(0.6, cd.width / 2))) continue;
+    seen.push([px, pz]);
+    let nx = -sn.t[1], nz = sn.t[0];
     // Orient n outward (away from the room).
     if (inside(lpoly, px + nx * 0.9, pz + nz * 0.9) && !inside(lpoly, px - nx * 0.9, pz - nz * 0.9)) { nx = -nx; nz = -nz; }
     const outX = cd.p[0] + nx * 1.6, outZ = cd.p[1] + nz * 1.6;
@@ -154,7 +170,7 @@ export function buildZoneSpec(scene: SceneGraph, zoneId: string, opt: ZoneOption
     const j0 = Math.max(0, Math.floor(cd.sill)), j1 = Math.min(NY, Math.max(j0 + 1, Math.round(cd.sill + cd.height)));
     const tx = -nz, tz = nx;
     for (let s = -cd.width / 2; s <= cd.width / 2 + 1e-6; s += 0.5) {
-      for (const dd of [0.5, 0.9, 1.3]) {
+      for (const dd of [0.3, 0.7, 1.1, 1.5]) {
         const qx = px + tx * s + nx * dd, qz = pz + tz * s + nz * dd;
         const i = Math.floor(qx), k = Math.floor(qz);
         if (i < 0 || k < 0 || i >= NX || k >= NZ) continue;
@@ -255,19 +271,32 @@ export function buildZoneSpec(scene: SceneGraph, zoneId: string, opt: ZoneOption
     });
   }
 
-  // 5. Advisor: targeted extract at the hottest source (retrofit), sized to the room heat load.
-  const hottest = [...sources].sort((a, b) => b.convW + b.radW - (a.convW + a.radW))[0];
+  // 5. Advisor: targeted high-level extracts at the hottest sources (retrofit), sized to the room
+  //    heat load: Q = convective load / (ρ·cp·ΔT) with a 4 K design rise, split over ≤4 fans of ≤9 m³/s.
+  const ranked = [...sources].sort((a, b) => b.convW + b.radW - (a.convW + a.radW));
+  const hottest = ranked[0];
   const totalHeat = sources.reduce((a, s) => a + s.convW, 0) + area(poly) * 20;
   if (hottest) {
-    const hx = (hottest.box.x0 + hottest.box.x1) / 2, hz = (hottest.box.z0 + hottest.box.z1) / 2;
-    const f0 = wallFaceNear(hx, hz, NY - 2) ?? wallFaceNear(hx, hz, NY - 1);
-    if (f0) {
-      const flow = Math.round(Math.max(1.5, Math.min(9, totalHeat / (1206 * 4))) * 10) / 10;
+    const need = totalHeat / (1206 * 4);
+    const n = Math.max(1, Math.min(4, Math.ceil(need / 9)));
+    const flow = Math.round(Math.max(1.5, Math.min(9, need / n)) * 10) / 10;
+    const used = new Set<string>();
+    for (const src of ranked) {
+      if (fans.filter((f) => f.proposed).length >= n) break;
+      const hx = (src.box.x0 + src.box.x1) / 2, hz = (src.box.z0 + src.box.z1) / 2;
+      const f0 = wallFaceNear(hx, hz, NY - 2) ?? wallFaceNear(hx, hz, NY - 1);
+      if (!f0) continue;
+      // keep proposed fans at least ~6 m apart along the walls
+      const key = `${f0.axis}:${Math.round(f0.i / 6)}:${Math.round(f0.k / 6)}`;
+      if (used.has(key)) continue;
+      used.add(key);
+      const idx = fans.filter((f) => f.proposed).length;
       fans.push({
-        id: "adv-extract", label: `Proposed extract near ${hottest.label}`, kind: "exhaust", mount: "wall", side: "x0", a0: 0, a1: 0, b0: 0, b1: 0,
+        id: idx === 0 ? "adv-extract" : `adv-extract-${idx + 1}`, label: `Proposed extract near ${src.label}`, kind: "exhaust", mount: "wall", side: "x0", a0: 0, a1: 0, b0: 0, b1: 0,
         flow, kw: Math.round((0.13 * flow + 0.1) * 100) / 100, retrofit: true, proposed: true, wallFaces: extendFace(f0, Math.max(1, Math.ceil(flow / 2.5))),
       });
     }
+    if (n > 1) notes.push(`Advisor: ${n} high-level extracts of ${flow} m³/s each (${(n * flow).toFixed(1)} m³/s total) to hold a ~4 K rise against ${(totalHeat / 1000).toFixed(0)} kW of convective + roof load.`);
   }
   // A fan needs a make-up path: if the room has none, add an assumed low-level louvre on the far wall.
   if (fans.length && !openings.length) {
@@ -304,7 +333,7 @@ export function buildZoneSpec(scene: SceneGraph, zoneId: string, opt: ZoneOption
   for (const s of [...sources].sort((a, b) => b.convW + b.radW - (a.convW + a.radW)).slice(0, 6)) {
     const sx = (s.box.x0 + s.box.x1) / 2, sz = (s.box.z0 + s.box.z1) / 2;
     const dx = cx - sx, dz = cz - sz, dl = Math.hypot(dx, dz) || 1;
-    const reach = Math.max(s.box.x1 - s.box.x0, s.box.z1 - s.box.z0) / 2 + 1.0;
+    const reach = Math.max(s.box.x1 - s.box.x0, s.box.z1 - s.box.z0) / 2 + 1.6;
     const p = nearAir(sx + (dx / dl) * reach, sz + (dz / dl) * reach);
     if (p && !stations.some((t) => Math.hypot(t.x - p[0], t.z - p[1]) < 1.5))
       stations.push({ id: `st-${s.id}`, label: `At ${s.label}`, x: p[0], z: p[1], work: s.kind === "furnace" || s.convW + s.radW > 10000 ? "heavy" : "moderate" });
@@ -342,7 +371,9 @@ export function buildZoneSpec(scene: SceneGraph, zoneId: string, opt: ZoneOption
     subtitle: "From uploaded plan — heat loads are editable defaults",
     L: NX, W: NZ, H: NY, ridge: NY + 0.8, bay: 6,
     sources, obstacles, openings, fans, stations, sensors,
-    climate: { tMin: opt.tMin ?? 26, tMax: opt.tMax ?? 37, wGkg: 16, roofPeakWm2: opt.roofPeakWm2 ?? 35 },
+    climate: opt.weather
+      ? { tMin: Math.min(...opt.weather.T), tMax: Math.max(...opt.weather.T), wGkg: opt.weather.wGkg, roofPeakWm2: opt.roofPeakWm2 ?? 35, hourly: { label: opt.weather.label, T: opt.weather.T, SW: opt.weather.SW } }
+      : { tMin: opt.tMin ?? 26, tMax: opt.tMax ?? 37, wGkg: 16, roofPeakWm2: opt.roofPeakWm2 ?? 35 },
     grid: { cellType: ct, spaceExcess: ex },
     plan: { projectId: opt.projectId, zoneId: zone.id, origin: { x: ox, z: oz }, polygon: lpoly, openings: openGeom, equipment, notes },
   };

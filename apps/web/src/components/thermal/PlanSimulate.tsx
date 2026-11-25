@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { buildZoneSpec, heatFor, MAX_CELLS, zoneArea, zoneCells } from "@/lib/thermal/fromScene";
+import { PLANT_IMAGE, PLANT_SCENE } from "@/lib/thermal/plantScene";
 import { SAMPLE_SCENE } from "@/lib/thermal/sampleScene";
+import { WEATHER_DAYS, WEATHER_SOURCE } from "@/lib/thermal/weather";
 import type { ShedSpec } from "@/lib/thermal/types";
 import type { ProjectDetail, SceneGraph, WorldZone } from "@/lib/types";
 import ThermalApp from "./ThermalApp";
@@ -32,6 +34,12 @@ export default function PlanSimulate({ projectId }: { projectId?: string }) {
   const [ceiling, setCeiling] = useState<number | null>(null);
   const [spec, setSpec] = useState<ShedSpec | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  const [weatherId, setWeatherId] = useState<string>(WEATHER_DAYS[0].id);
+  const [showDrawing, setShowDrawing] = useState(true);
+  const isPlant = source.startsWith("Drawing");
+
+  const usePlant = () => { setScene(PLANT_SCENE); setSource("Drawing · your plant layout (traced)"); setZoneId(null); setError(null); };
+  useEffect(() => { if (!projectId) usePlant(); }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!projectId) return;
@@ -81,7 +89,11 @@ export default function PlanSimulate({ projectId }: { projectId?: string }) {
   const open = () => {
     if (!scene || !selected) return;
     try {
-      setSpec(buildZoneSpec(scene, selected.zone.id, { heat, ceiling: ceiling ?? undefined, projectId }));
+      const w = WEATHER_DAYS.find((d) => d.id === weatherId);
+      setSpec(buildZoneSpec(scene, selected.zone.id, {
+        heat, ceiling: ceiling ?? undefined, projectId,
+        weather: w ? { label: w.label, T: w.T, SW: w.SW, wGkg: w.wGkg } : undefined,
+      }));
       setError(null);
     } catch (e) { setError(errorMessage(e)); }
   };
@@ -101,6 +113,7 @@ export default function PlanSimulate({ projectId }: { projectId?: string }) {
       </header>
 
       <div className="ps-sources">
+        <button className={isPlant ? "on" : ""} onClick={usePlant}>Your plant drawing (traced)</button>
         <button className={source.startsWith("Sample") ? "on" : ""} onClick={() => { setScene(SAMPLE_SCENE); setSource("Sample · demo factory (synthetic)"); setZoneId(null); setError(null); }}>
           Use the sample factory
         </button>
@@ -117,11 +130,18 @@ export default function PlanSimulate({ projectId }: { projectId?: string }) {
         <div className="ps-grid">
           <section className="ps-plan">
             <div className="tt-h">{source} · {scene.zones.length} rooms — click one</div>
+            {isPlant && (
+              <label className="ps-toggle"><input type="checkbox" checked={showDrawing} onChange={(e) => setShowDrawing(e.target.checked)} /> Show the original drawing underneath</label>
+            )}
             <svg viewBox={`${bounds.x0 - 2} ${bounds.z0 - 2} ${bounds.x1 - bounds.x0 + 4} ${bounds.z1 - bounds.z0 + 4}`} className="ps-svg">
+              {isPlant && showDrawing && (
+                <image href={PLANT_IMAGE.href} x={PLANT_IMAGE.x} y={PLANT_IMAGE.z} width={PLANT_IMAGE.w} height={PLANT_IMAGE.h}
+                  preserveAspectRatio="none" opacity={0.85} style={{ filter: "invert(0.92) hue-rotate(180deg)" }} />
+              )}
               {rows.map((r) => {
                 const big = r.cells > MAX_CELLS;
                 const t = r.kw / maxKw;
-                const fill = big ? "rgba(147,164,180,0.08)" : `rgba(232,116,59,${0.08 + 0.6 * t})`;
+                const fill = big ? "rgba(147,164,180,0.08)" : `rgba(232,116,59,${(isPlant && showDrawing ? 0.04 : 0.08) + (isPlant && showDrawing ? 0.4 : 0.6) * t})`;
                 const on = r.zone.id === zoneId || r.zone.id === hover;
                 return (
                   <polygon key={r.zone.id} points={r.zone.polygon.map((p) => p.join(",")).join(" ")}
@@ -138,6 +158,10 @@ export default function PlanSimulate({ projectId }: { projectId?: string }) {
                   fill={o.heat === "high" ? "#ff7a2a" : "#93a4b4"} opacity={0.85} pointerEvents="none" />
               ))}
             </svg>
+            {isPlant && (
+              <p className="tt-note">Traced by hand from your drawing. Scale inferred from the docked trailers (~13.6 m ≈ 60 px → 0.225 m/px, 9 m bays);
+                process names are our reading of the symbols and doors sit at the breaks the drawing shows — confirm both on site.</p>
+            )}
             <p className="tt-note">Orange shade = default heat load. Grey rooms exceed the live-pilot size ({MAX_CELLS.toLocaleString()} cells at 1 m) — the write-up instruments one pilot zone at a time.</p>
           </section>
 
@@ -157,6 +181,13 @@ export default function PlanSimulate({ projectId }: { projectId?: string }) {
             {selected && (
               <div className="tt-measures">
                 <div className="tt-h">{selected.zone.name} · heat loads (edit before simulating)</div>
+                <label className="ps-weather">Outdoor weather
+                  <select value={weatherId} onChange={(e) => setWeatherId(e.target.value)}>
+                    {WEATHER_DAYS.map((d) => <option key={d.id} value={d.id}>{d.label} · {d.tMin.toFixed(0)}–{d.tMax.toFixed(0)} °C</option>)}
+                    <option value="design">Design hot day · idealised curve, 26–37 °C</option>
+                  </select>
+                  <small>{weatherId === "design" ? "Smooth textbook day; peak set in the shift report." : `Real hourly outdoor data — ${WEATHER_SOURCE}.`}</small>
+                </label>
                 <label className="tt-range">Ceiling / eave height: {ceiling} m
                   <input type="range" min={3} max={14} step={1} value={ceiling ?? 6} onChange={(e) => setCeiling(Number(e.target.value))} />
                 </label>
