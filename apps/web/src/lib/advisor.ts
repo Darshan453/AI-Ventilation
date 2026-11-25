@@ -192,7 +192,7 @@ export function suggestFix(input: {
   if (!before) return null;
   const zone = zones[focusSlot];
   const target = before.deadCentre ?? before.worst;
-  const floorBefore = baseTally.floorCells ? baseTally.floorDead / baseTally.floorCells : 0;
+  const floorBefore = floorShare(zoneStats(base, zones, threshold));
 
   const spots: Array<{ x: number; z: number; yaw: number; kind: FlowDevice["kind"] }> = [];
   for (const r of RINGS) {
@@ -218,7 +218,7 @@ export function suggestFix(input: {
     const t = tally(solved, idx, zones, threshold);
     const stat = statFrom(t, zones, focusSlot, cellArea);
     if (!stat) continue;
-    const floor = t.floorCells ? t.floorDead / t.floorCells : 0;
+    const floor = floorShare(zoneStats(solved, zones, threshold));
     const score = stat.deadShare + floor * 0.5;
     const bestScore = best ? best.stat.deadShare + best.floor * 0.5 : Infinity;
     if (score < bestScore) best = { spot, stat, floor };
