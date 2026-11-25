@@ -362,6 +362,12 @@ three proposed extracts → then `/evidence` to answer "where is your data from?
   the held-out node, and writes `lib/thermal/reference/calibration.json` and
   `public/reference/demo-loggers-2024-05-02.csv` (header says SYNTHETIC). With real loggers:
   `--loggers file.csv` (`timestamp,node,temp_c,rh_pct`).
+- **Benchmark vs measured foundry WBGT.** `scripts/benchmark.ts` runs the pilot baseline on both ERA5
+  days, 10:00–14:00, and writes `lib/thermal/reference/benchmark.json`. Against published measurements
+  (Sharma et al., Work 2025, doi:10.1177/10519815241289664: furnace 33.54 ± 0.78, pouring 32.93 ± 0.66 °C;
+  Jafari et al., Int J Biometeorol 2020, doi:10.1007/s00484-020-01874-4: foundry 32.97 ± 3.22 °C):
+  pouring 33.8 / 32.8 and whole bay 32.6 / 31.6 are inside the bands; furnace operator 36.0 / 35.1 is
+  1.5–2.5 K above the measured mean. Section ranking matches. Other plants — a benchmark, not validation.
 - **`/evidence` (nav: Data)** shows the three layers — REAL weather, PUBLISHED studies
   (Krishnamurthy 2017 doi:10.1016/j.shaw.2016.08.005; Venugopal 2016 doi:10.3390/ijerph13010089),
   SYNTHETIC loggers — and what the calibration does and does not prove.
