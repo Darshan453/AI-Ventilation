@@ -414,6 +414,100 @@ three proposed extracts → then `/evidence` to answer "where is your data from?
 - Limits: tuned on CAD-style drawings (bold walls). Thin-line or hand-drawn plans need more manual walls;
   curved walls are approximated; multi-page PDFs use page 1.
 
+### 6.15 3D plant view of an uploaded plan (added 2026-11-27)
+
+- Upload review now has **2D check | 3D plant**. `components/studio/PlantView.tsx` builds the whole plant:
+  floors per room kind (epoxy, concrete, lane-marked concrete, tile, wood), walls from the vectorised
+  wall bands (`geometry.walls`, door gaps left open; bands with the same room on both sides dropped) plus an
+  exterior wall from `geometry.outline` with roller shutters at outside doors, door leaves only where a wall
+  is, every real equipment box as a scaled procedural model (`industrialModels.tsx`: furnace, oven, boiler,
+  dryer, reactor/tank, genset, compressor + receiver, chiller, transformer, pump, panels, CNC machine,
+  conveyor, pallet racking, workbench, wall fan, forklift/truck, desk, crate), yellow floor markings, heat
+  halos and a hi-vis worker at hot equipment, room labels (large rooms + selection), RoomEnvironment
+  reflections, sun shadows. Click a room → camera flies to it → Simulate.
+- Backend: `wall_segments()` and the building `outline` are returned by `/api/plan/extract`; extraction
+  per-room work is cropped with `scipy.ndimage.find_objects` (~1 s for the test plan; `scipy` added to requirements).
+- Honest limits: models are generic per category (not the plant's exact machines); category and heat come
+  from Gemini and can be corrected per item; wall stubs from heavy machinery outlines can remain.
+
+### 6.16 3D plant fixes — plan → 3D now matches the 2D check (2026-11-27)
+
+- **Walls are derived from the room partition** (`plan_extract.wall_segments`): every building pixel within
+  1.25 u of a room is given to its nearest room; a wall runs where two rooms meet — solid where the
+  drawing has (un-bridged) wall ink, an **opening** where the gap was bridged. Merged rooms share a label,
+  so no wall is built between them. A room facing unclassified dense-ink space gets a wall only where ink
+  is at its edge. Response now has `geometry.openings`; `PlantView` hangs door leaves there. Before, walls
+  were vectorised from raw bands independently of the rooms: real partitions were missing and machinery
+  outlines became walls.
+- **Equipment filter:** sparse linework (closed-blob fill < 0.15, or < 0.25 when > 12 u) and single lines are
+  no longer "equipment" — they had been extruded as room-filling blocks.
+- **Merged rooms are one region:** gaps between members are closed across wall/unclassified pixels, so the
+  polygon (3D floor, simulation zone) covers every member (R19+R20 was losing ~25 % of its floor).
+- **Ink threshold** = Otsu clamped to [150, 195]: solid mid-grey wall fill (e.g. `demo/floorplan.png`,
+  walls ≈ 158) was invisible at the old fixed 150 → 0 rooms. Black-line drawings are unchanged.
+- `building_bbox_px` includes the exterior outline, so "building width" really is outer wall to outer wall.
+- Re-runs carry room names by id (when extra walls are unchanged), then by smallest containing box.
+- `/app` heat headline: "lose N minutes of every hour" is now per workstation (was summed over all).
+- Verified in Chrome over CDP on the 965×839 ground-floor plan: upload → 3D plant → merge → 3D → pick
+  room → Simulate → live heat scene. Gemini labelling sometimes exceeds the 2×180 s timeout; the UI falls
+  back to placeholder names (message now says "timed out" instead of being blank).
+
+### 6.17 Any-plan robustness + realistic 3D plant (2026-11-27)
+
+- **Input clean-up** (`normalize_drawing`): dark/blueprint backgrounds inverted; uneven photo lighting
+  flattened (paper estimate by closing, then divide); tilted pages deskewed from the dominant Hough line
+  angle; GIF/WEBP/BMP/TIFF/16-bit read (PIL fallback); too-small/corrupt files → clean 422.
+- **Walls**: default reading first; only if the footprint encloses < 60 % of the wall structure (or < 2 rooms)
+  retry with the double-line spacing measured from the drawing (`_double_line_gap`) and keep the better one.
+  Single-line plans: long lines forming one connected network become walls (`_line_network`).
+- **Neck splitting** (`split_necks` + `_immersion`): rooms joined only through a narrow doorway (door next
+  to a corner, stub too short to bridge) are split by a distance-transform watershed run on a ≤ 240 px copy;
+  the neck becomes a door. Scale-free (neck ≪ both spaces). OpenCV/scipy watersheds were wrong here (gradient
+  flooding / plateau ties), hence the small immersion implementation.
+- **Fallback**: nothing enclosed → whole building as one room + a note telling the user to add walls.
+- **Scale guess** (`geometry.scale_guess`): median doorway ≈ 0.9 m, offered only when ≥ 60 % of doorways agree;
+  pre-fills the width (AI estimate replaces it; a typed value is never overwritten). Accurate to 2–5 % on clean
+  plans; correctly gives none on dense factory CAD.
+- **Wall solids** (`geometry.wall_polys`, `ext_doors`): walls rasterised (drawn thickness, ≥ 15 cm when a scale
+  guess exists) + exterior ring, openings cut, traced with holes → one `ExtrudeGeometry` in `PlantView`.
+- **Look** (`PlantView.tsx`, `floorMaterials.ts`): GTAO ambient occlusion via three's EffectComposer, soft
+  shadows with texel-sized normal bias (fixed striped acne), Neutral tone mapping, procedural PBR floors
+  (epoxy, concrete with saw cuts, porcelain tile, oak planks — colour + normal + roughness, no downloads),
+  2.4 m section-cut walls, steeper default camera, top-down "dollhouse" close-up on room pick, machine roofs
+  grey with accents (no blue slabs). "Realistic / Fast" toggle (remembered per browser).
+- **Test corpus** (scratch, not in repo): 20 plans — 8 real, 5 synthetic with known room counts, 5 variants
+  (blueprint, phone photo, low-res, coloured paper, 8° rotated), plus junk inputs. All synthetic plans now
+  within ±1 room of truth (before: 0/10 blueprint, 0/10 rotated, 1/10 photo, 4/10 office, 4/6 thin-line);
+  ground-floor plan unchanged (30 → 32 rooms). Verified in Chrome over CDP: thin apartment, factory ground
+  floor, phone photo, grey-wall plan → 3D plant; phone-photo room → Simulate → heat scene.
+- Limits: furniture/equipment types need AI labels (or the per-item menu); dense CAD sheets with title blocks
+  still need merges; curved walls are approximated; the door-based scale assumes ~0.9 m doors.
+
+### 6.18 Architectural (solid-wall) plans + outdoor pockets (2026-11-28)
+
+Triggered by a user's small real-estate apartment plan (thick grey walls, furniture, text) that gave fake
+"exterior balcony" rooms, split bathrooms and text as equipment.
+- **Solid-wall mode** (`_solid_wall_thickness`): if long bold strokes are ≥ 0.85 u thick and form one network
+  across the plan, walls = bands ≥ half that thickness only (fixture/sofa double lines no longer become walls,
+  even on upscaled small images). Windows = thin lines along a wall inside a gap between runs of that wall
+  (≤ 25 u), filled to wall thickness so the outer wall stays closed. Line-drawn plans are unaffected.
+- **Outdoor pockets** (`drop_outside_rooms`): the footprint stays a convex hull (a concave fill leaked through
+  door/window gaps and swallowed real rooms); afterwards a "room" touching the hull edge along a long stretch
+  of blank paper (≥ 6 u and ≥ 20 % of its perimeter, no ink within 1 u) is removed with its sliver.
+- **Text is not equipment** (`_looks_like_text`): ≥ 3 similar glyph marks, or an on/off ink rhythm ≥ 0.9
+  transitions per unit along a short line (catches letters fused by upscaling).
+- **Windows vs exterior doors** (`wall_polygons`): a gap with ≥ 2 parallel lines spanning it is a window and
+  stays wall; a single line (CAD roller/dock door) or an empty gap is a doorway. 3D: doorways < 2.2 m get a
+  hinged leaf, wider ones a roller shutter.
+- Corpus now 21 plans incl. the user's (5 true rooms → 6 found: kitchen split off by its partial walls).
+  Not fixed: outline-drawn furniture (beds, sofas) is often too sparse to box; a few small window gaps on
+  that plan still read as narrow doorways.
+- Browser-verified on the user's plan (fresh servers): 6 rooms, AI named them (Bedroom 1 / Closet, Bedroom,
+  Bath 1, Bath 2, Kitchen, Dining Area / Living Room), ceiling 3 m from AI. Follow-ups from that run: scale
+  guess needs ≥ 4 agreeing doorways (3 gave 17.6 m vs ≈ 10.5 m); unlabelled "machines" < 1.5 m² render as
+  low neutral fixtures and only industrial items get yellow floor markings; Gemini 429/quota errors show a
+  one-line message instead of raw JSON (the key hit its per-minute quota once, then recovered).
+
 ## 7. Numbers used in the demo and what they actually are
 
 | Figure | Where | What it is |

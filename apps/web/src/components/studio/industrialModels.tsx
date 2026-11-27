@@ -126,14 +126,14 @@ function Dryer({ w, d, h }: ModelProps) {
   const M = mats();
   return (
     <group>
-      {Array.from({ length: Math.max(2, Math.round(w / 2.5)) }, (_, i, a) => {
-        const seg = w / a.length;
+      {Array.from({ length: Math.max(2, Math.round(w / 2.5)) }, (_, i) => {
+        const seg = w / Math.max(2, Math.round(w / 2.5));
         return <Box key={i} s={[seg - 0.05, h * 0.8, d]} p={[-w / 2 + seg * (i + 0.5), h * 0.4, 0]} m={i % 2 ? M.body : M.steel} />;
       })}
       <Box s={[w, 0.1, d * 0.3]} p={[0, h * 0.25, d / 2 + 0.15]} m={M.rubber} />
       <Box s={[w, 0.06, d * 1.02]} p={[0, h * 0.8, 0]} m={M.yellow} />
-      {Array.from({ length: Math.max(1, Math.round(w / 4)) }, (_, i, a) => (
-        <Cyl key={i} r={0.25} h={h * 0.5} p={[-w / 2 + (w / a.length) * (i + 0.5), h * 1.05, 0]} m={M.steel} />
+      {Array.from({ length: Math.max(1, Math.round(w / 4)) }, (_, i) => (
+        <Cyl key={i} r={0.25} h={h * 0.5} p={[-w / 2 + (w / Math.max(1, Math.round(w / 4))) * (i + 0.5), h * 1.05, 0]} m={M.steel} />
       ))}
     </group>
   );
@@ -277,7 +277,16 @@ function Machine({ w, d, h }: ModelProps) {
       <Box s={[w, 0.35, d]} p={[0, 0.175, 0]} m={M.bodyDark} />
       <Box s={[w * 0.92, h - 0.35, d * 0.85]} p={[0, 0.35 + (h - 0.35) / 2, -d * 0.05]} m={M.body} />
       <Box s={[w * 0.5, (h - 0.35) * 0.45, 0.04]} p={[-w * 0.12, 0.35 + (h - 0.35) * 0.55, d * 0.375]} m={M.glass} />
-      <Box s={[w * 0.92, 0.12, d * 0.86]} p={[0, h - 0.06, -d * 0.05]} m={M.blue} />
+      {/* roof: light grey with a blue accent band, vent grille and access panel (what you see from above) */}
+      <Box s={[w * 0.92, 0.08, d * 0.86]} p={[0, h - 0.04, -d * 0.05]} m={M.body} />
+      <Box s={[w * 0.92, 0.1, Math.min(0.25, d * 0.12)]} p={[0, h - 0.05, d * 0.38 - Math.min(0.125, d * 0.06)]} m={M.blue} />
+      {(() => {
+        const n = Math.max(3, Math.min(10, Math.round(w / 0.35)));
+        return Array.from({ length: n }, (_, i) => (
+          <Box key={"v" + i} s={[0.05, 0.02, d * 0.3]} p={[-w * 0.38 + ((w * 0.3) / n) * i, h + 0.01, -d * 0.2]} m={M.dark} />
+        ));
+      })()}
+      <Box s={[w * 0.3, 0.02, d * 0.3]} p={[w * 0.22, h + 0.01, -d * 0.18]} m={M.bodyDark} />
       <Cyl r={0.025} h={0.7} p={[w * 0.4, h - 0.2, d * 0.45]} m={M.steel} rot={[0.6, 0, 0]} />
       <Box s={[0.3, 0.4, 0.08]} p={[w * 0.4, h - 0.45, d * 0.62]} m={M.dark} />
       <Box s={[0.2, 0.14, 0.02]} p={[w * 0.4, h - 0.42, d * 0.665]} m={M.screen} />
@@ -301,8 +310,8 @@ function Conveyor({ w, d, h }: ModelProps) {
       {Array.from({ length: legs + 1 }, (_, i) => [-1, 1].map((s) => (
         <Box key={`${i}${s}`} s={[0.06, H, 0.06]} p={[-w / 2 + 0.1 + ((w - 0.2) / legs) * i, H / 2, s * (d / 2 - 0.05)]} m={M.dark} />
       )))}
-      {Array.from({ length: Math.max(1, Math.round(w / 3)) }, (_, i, a) => (
-        <Box key={"c" + i} s={[Math.min(0.8, d * 0.7), 0.5, Math.min(0.6, d * 0.6)]} p={[-w / 2 + (w / a.length) * (i + 0.5), H + 0.3, 0]} m={M.cardboard} />
+      {Array.from({ length: Math.max(1, Math.round(w / 3)) }, (_, i) => (
+        <Box key={"c" + i} s={[Math.min(0.8, d * 0.7), 0.5, Math.min(0.6, d * 0.6)]} p={[-w / 2 + (w / Math.max(1, Math.round(w / 3))) * (i + 0.5), H + 0.3, 0]} m={M.cardboard} />
       ))}
     </group>
   );
@@ -405,6 +414,18 @@ function Furniture({ w, d }: ModelProps) {
   );
 }
 
+/** Small unlabelled item (sanitary ware, cabinet, chair …): a low neutral block, not a machine. */
+function Fixture({ w, d, h }: ModelProps) {
+  const M = mats();
+  const H = Math.min(h, 0.85);
+  return (
+    <group>
+      <Box s={[w * 0.96, H, d * 0.96]} p={[0, H / 2, 0]} m={M.helmet} />
+      <Box s={[w * 0.9, 0.03, d * 0.9]} p={[0, H + 0.015, 0]} m={M.body} />
+    </group>
+  );
+}
+
 function Crate({ w, d, h }: ModelProps) {
   const M = mats();
   return (
@@ -459,6 +480,7 @@ export function Equipment({ category, w, d, h, hot }: { category: string } & Mod
       case "vehicle": return <Vehicle {...p} />;
       case "furniture": return <Furniture {...p} />;
       case "machine": return <Machine {...p} />;
+      case "fixture": return <Fixture {...p} />;
       default: return <Crate {...p} />;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
