@@ -20,15 +20,15 @@ export default function HeroTwin() {
   const { domain } = useMemo(() => buildDomain(spec, true, false, new Set()), [spec]);
   const probe = useRef<WalkerProbe>({ x: 0, z: 0 });
   const layers: LayerState = { slice: "worker", source: "model", particles: true, hotspots: false, zSlice: 12 };
-  const home = useMemo<CamGoal>(() => ({ pos: [62, 30, -20], target: [30, 0, 12], key: 0 }), []);
+  const home = useMemo<CamGoal>(() => ({ pos: [58, 34, -24], target: [24, 0, 12], key: 0 }), []);
   const row = sim.live?.rows[0];
   const warm = (sim.stats?.simSeconds ?? 0) > 900;
   const markers: SceneMarker[] = useMemo(() => {
     if (!row || !warm) return [];
-    return spec.sensors.map((s, i) => ({ s, i })).filter(({ s }) => s.role === "worker").map(({ s, i }) => {
+    return spec.sensors.map((s, i) => ({ s, i })).filter(({ s }) => s.role === "worker").map(({ s, i }, n) => {
       const st = spec.stations.reduce((b, x) => (Math.hypot(x.x - s.x, x.z - s.z) < Math.hypot(b.x - s.x, b.z - s.z) ? x : b), spec.stations[0]);
       const sc = schedule(row.WBGT[i], st.work as WorkLoad);
-      return { id: s.id, x: s.x, z: s.z, color: sc.color, title: s.label, value: `${row.WBGT[i].toFixed(1)}°C`, note: sc.short, pulse: sc.level >= 4, scale: 2.4 };
+      return { id: s.id, x: s.x, z: s.z, color: sc.color, title: s.label, value: `${row.WBGT[i].toFixed(1)}°C`, note: sc.short, pulse: sc.level >= 4, scale: 2.4, lift: (n % 3) * 1.5 };
     });
   }, [row, warm, spec]);
   return (

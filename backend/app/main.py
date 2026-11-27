@@ -373,3 +373,33 @@ async def project_stream(ws: WebSocket, project_id: str):
         pass
     finally:
         await hub.disconnect(project_id, ws)
+
+
+# --------------------------------------------------------------------------- plan → rooms (vision + GenAI)
+
+MAX_PLAN_BYTES = 25 * 1024 * 1024
+
+
+@app.post("/api/plan/extract")
+async def extract_plan(file: UploadFile = File(...), options: str = Form("{}")):
+    """Floor plan (PDF/PNG/JPG) → rooms, doors, equipment. OpenCV finds the geometry; Gemini only labels
+    the numbered marks and groups rooms that heavy machinery outlines split. Nothing is stored."""
+    from . import plan_extract
+
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "Empty file")
+    if len(data) > MAX_PLAN_BYTES:
+        raise HTTPException(413, "Plan too large (25 MB max)")
+    try:
+        opt = json.loads(options or "{}")
+    except json.JSONDecodeError:
+        opt = {}
+    try:
+        return await plan_extract.analyze(
+            data, file.filename or "plan",
+            extra_walls=opt.get("extra_walls"), merges=opt.get("merges"),
+            use_ai=bool(opt.get("use_ai", True)), carry=opt.get("carry"),
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
