@@ -64,13 +64,57 @@ function SensorPod({ spec, idx, rowRef, hot }: {
   );
 }
 
+// ------------------------------------------------------------------ markers (guided app)
+
+export interface SceneMarker { id: string; x: number; z: number; color: string; title: string; value: string; note: string; pulse?: boolean; scale?: number; lift?: number }
+
+function Marker({ m }: { m: SceneMarker }) {
+  const k = m.scale ?? 1;
+  const { c, t } = useMemo(() => {
+    const c = document.createElement("canvas"); c.width = 384; c.height = 150;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return { c, t };
+  }, []);
+  const ring = useRef<THREE.Mesh>(null);
+  const key = `${m.color}|${m.title}|${m.value}|${m.note}`;
+  useEffect(() => {
+    const g = c.getContext("2d")!;
+    g.clearRect(0, 0, 384, 150);
+    g.fillStyle = "rgba(6,10,15,0.9)"; g.beginPath(); g.roundRect(4, 4, 376, 142, 18); g.fill();
+    g.strokeStyle = m.color; g.lineWidth = 4; g.beginPath(); g.roundRect(4, 4, 376, 142, 18); g.stroke();
+    g.fillStyle = "#9fb0c0"; g.font = "600 24px Inter, system-ui, sans-serif"; g.fillText(m.title, 22, 40);
+    g.fillStyle = "#ffffff"; g.font = "800 50px Inter, system-ui, sans-serif"; g.fillText(m.value, 22, 94);
+    g.fillStyle = m.color; g.font = "700 24px Inter, system-ui, sans-serif"; g.fillText(m.note, 22, 130);
+    t.needsUpdate = true;
+  }, [key, c, t, m.color, m.title, m.value, m.note]);
+  useFrame(({ clock }) => {
+    if (!ring.current) return;
+    const k = m.pulse ? 1 + 0.25 * Math.sin(clock.elapsedTime * 4) : 1;
+    ring.current.scale.set(k, k, 1);
+  });
+  return (
+    <group position={[m.x, 0, m.z]} scale={[k, k, k]}>
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]} renderOrder={5}>
+        <ringGeometry args={[0.75, 1.05, 40]} />
+        <meshBasicMaterial color={m.color} transparent opacity={0.95} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, (3.2 + (m.lift ?? 0)) / 2, 0]}>
+        <cylinderGeometry args={[0.03, 0.03, 3.2 + (m.lift ?? 0), 6]} />
+        <meshBasicMaterial color={m.color} transparent opacity={0.55} toneMapped={false} />
+      </mesh>
+      <sprite position={[0, 3.9 + (m.lift ?? 0), 0]} scale={[3.3, 1.29, 1]} renderOrder={12}>
+        <spriteMaterial map={t} transparent depthTest={false} toneMapped={false} />
+      </sprite>
+    </group>
+  );
+}
+
 // ------------------------------------------------------------------ controls
 
 export interface CamGoal { pos: [number, number, number]; target: [number, number, number]; key: number }
 
 const HOME: CamGoal = { pos: [41, 18.5, -9.5], target: [21, 1.0, 13.5], key: 0 };
 
-function Orbit({ enabled, goal, home }: { enabled: boolean; goal: CamGoal | null; home: CamGoal }) {
+function Orbit({ enabled, goal, home, autoRotate = false }: { enabled: boolean; goal: CamGoal | null; home: CamGoal; autoRotate?: boolean }) {
   const { camera, gl } = useThree();
   const ctl = useRef<OrbitControls | null>(null);
   const anim = useRef<{ p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; t: number } | null>(null);
@@ -88,6 +132,11 @@ function Orbit({ enabled, goal, home }: { enabled: boolean; goal: CamGoal | null
     ctl.current = c;
     return () => { c.dispose(); ctl.current = null; };
   }, [enabled, camera, gl, home]);
+  useEffect(() => {
+    const c = ctl.current;
+    if (!c) return;
+    c.autoRotate = autoRotate; c.autoRotateSpeed = 0.5;
+  }, [autoRotate, enabled]);
   useEffect(() => {
     const c = ctl.current;
     if (!goal || !c) return;
@@ -202,6 +251,13 @@ export interface SceneProps {
   hotNodes: Set<string>;
   probe: MutableRefObject<WalkerProbe>;
   camGoal: CamGoal | null;
+  /** Guided app extras. */
+  autoRotate?: boolean;
+  home?: CamGoal;
+  /** Hide roof structure so the heat map reads from above. */
+  xray?: boolean;
+  markers?: SceneMarker[];
+  showPods?: boolean;
 }
 
 /** Default orbit framing: the pilot's hand-tuned view, or a view scaled to a plan zone. */
@@ -242,15 +298,16 @@ export function ThermalScene(p: SceneProps) {
       <FrameSync live={p.live} minute={p.minute} rowRef={rowRef} speeds={speeds} spec={p.spec} />
       {p.spec.plan && p.domain.cellType
         ? <ZoneModel spec={p.spec} cellType={p.domain.cellType} cutaway={p.cutaway || p.view === "orbit"} speeds={speeds} />
-        : <Shed spec={p.spec} domain={p.domain} cutaway={p.cutaway || p.view === "orbit"} retrofit={p.retrofit} shields={p.shields} speeds={speeds} />}
+        : <Shed spec={p.spec} domain={p.domain} cutaway={p.cutaway || p.view === "orbit"} retrofit={p.retrofit} shields={p.shields} speeds={speeds} xray={p.xray} />}
       {p.live && (
         <FieldLayers spec={p.spec} live={p.live} minute={p.minute} layers={p.layers} walk={p.view === "walk"} cellType={p.spec.plan ? p.domain.cellType : undefined}
           hotspotExcess={p.hotspotExcess} solid={p.domain.solid} />
       )}
-      {p.spec.sensors.map((s, i) => s.role === "outdoor" ? null : (
+      {p.markers?.map((m) => <Marker key={m.id} m={m} />)}
+      {p.showPods !== false && p.spec.sensors.map((s, i) => s.role === "outdoor" ? null : (
         <SensorPod key={s.id} spec={p.spec} idx={i} rowRef={rowRef} hot={p.hotNodes.has(s.id)} />
       ))}
-      <Orbit enabled={p.view === "orbit"} goal={p.camGoal} home={useMemo(() => homeFor(p.spec), [p.spec])} />
+      <Orbit enabled={p.view === "orbit"} goal={p.camGoal} home={useMemo(() => p.home ?? homeFor(p.spec), [p.spec, p.home])} autoRotate={p.autoRotate} />
       <Walk enabled={p.view === "walk"} spec={p.spec} solid={p.domain.solid} probe={p.probe} />
     </Canvas>
   );
