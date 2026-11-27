@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EXCESS_MAX, EXCESS_MIN, LEGEND_STOPS, excessColor, type LayerState } from "@/components/thermal/FieldLayers";
-import { ThermalScene, homeFor, type CamGoal, type SceneMarker, type WalkerProbe } from "@/components/thermal/ThermalScene";
+import { ThermalScene, type CamGoal, type SceneMarker, type WalkerProbe } from "@/components/thermal/ThermalScene";
 import { defaultScenarios } from "@/lib/thermal/pilot";
 import { buildDomain } from "@/lib/thermal/run";
 import type { MinuteRow, ShedSpec } from "@/lib/thermal/types";
@@ -11,8 +11,9 @@ import { useLiveSim } from "@/lib/thermal/useLiveSim";
 import { schedule, SCHEDULE_COLORS, type Schedule, type WorkLoad } from "@/lib/thermal/workrest";
 import { DAY, FACTORIES } from "./factories";
 import { SketchRoom } from "./SketchRoom";
+import { UploadPlan } from "./UploadPlan";
 
-type Stage = "pick" | "sketch" | "scan" | "heat" | "fix" | "report";
+type Stage = "pick" | "sketch" | "upload" | "scan" | "heat" | "fix" | "report";
 type FixId = "fans" | "shields" | "smart";
 interface Fix { id: FixId; title: string; why: string; cost: string }
 interface Worker { idx: number; id: string; label: string; load: WorkLoad; x: number; z: number }
@@ -56,8 +57,8 @@ function fixesFor(spec: ShedSpec): Fix[] {
   });
   const hot = spec.sources.filter((s) => (s.kind === "furnace" || s.kind === "pouring") && s.radW > 0);
   if (hot.length) out.push({
-    id: "shields", title: `Heat shields at ${hot.length} furnace${hot.length > 1 ? "s / ovens" : ""}`,
-    why: "Most of what a furnace operator feels is radiant heat. Moving air can't stop it — a shield can.",
+    id: "shields", title: `Radiant heat shields at ${hot.length} hot source${hot.length > 1 ? "s" : ""}`,
+    why: "Much of what a worker beside a furnace or oven feels is radiant heat. Moving air can't stop it — a shield can.",
     cost: `≈ ₹${(hot.length * 15).toLocaleString("en-IN")}k–${(hot.length * 30).toLocaleString("en-IN")}k`,
   });
   const existing = spec.fans.filter((f) => !f.retrofit && !f.proposed);
@@ -72,23 +73,25 @@ function fixesFor(spec: ShedSpec): Fix[] {
 /** Smoothly animated number. */
 function Num({ v, d = 1, suffix = "" }: { v: number | undefined; d?: number; suffix?: string }) {
   const [shown, setShown] = useState(v ?? 0);
-  const target = useRef(v ?? 0);
-  target.current = v ?? 0;
+  const cur = useRef(v ?? 0);
   useEffect(() => {
+    if (v === undefined || !Number.isFinite(v)) return;
     let raf = 0;
     const tick = () => {
-      setShown((s) => { const n = s + (target.current - s) * 0.12; return Math.abs(n - target.current) < 10 ** -(d + 1) ? target.current : n; });
-      raf = requestAnimationFrame(tick);
+      const n = cur.current + (v - cur.current) * 0.14;
+      cur.current = Math.abs(n - v) < 10 ** -(d + 1) ? v : n;
+      setShown(cur.current);
+      if (cur.current !== v) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [d]);
+  }, [v, d]);
   if (v === undefined || !Number.isFinite(v)) return <>—</>;
   return <>{shown.toFixed(d)}{suffix}</>;
 }
 
 function Steps({ stage }: { stage: Stage }) {
-  const order: [Stage[], string][] = [[["pick", "sketch"], "Pick a floor"], [["scan", "heat"], "See the heat"], [["fix"], "Fix it"], [["report"], "Report"]];
+  const order: [Stage[], string][] = [[["pick", "sketch", "upload"], "Pick a floor"], [["scan", "heat"], "See the heat"], [["fix"], "Fix it"], [["report"], "Report"]];
   const at = order.findIndex(([s]) => s.includes(stage));
   return (
     <ol className="st-steps">
@@ -101,28 +104,31 @@ export default function Studio() {
   const [stage, setStage] = useState<Stage>("pick");
   const [factoryId, setFactoryId] = useState<string | null>(null);
   const [spec, setSpec] = useState<ShedSpec | null>(null);
+  const [runKey, setRunKey] = useState(0);
   const factory = FACTORIES.find((f) => f.id === factoryId) ?? null;
 
-  const open = (id: string) => { const f = FACTORIES.find((x) => x.id === id)!; setFactoryId(id); setSpec(f.build()); setStage("scan"); };
-  const openSketch = (s: ShedSpec) => { setFactoryId("sketch"); setSpec(s); setStage("scan"); };
+  const open = (id: string) => { const f = FACTORIES.find((x) => x.id === id)!; setFactoryId(id); setSpec(f.build()); setRunKey((k) => k + 1); setStage("scan"); };
+  const openSketch = (s: ShedSpec) => { setFactoryId("sketch"); setSpec(s); setRunKey((k) => k + 1); setStage("scan"); };
 
-  if (stage === "pick" || !spec) return <Picker onPick={open} onSketch={() => setStage("sketch")} sketching={stage === "sketch"} onSketchDone={openSketch} onSketchBack={() => setStage("pick")} />;
-  return <Run key={spec.id + factoryId} spec={spec} name={factory?.name ?? spec.name} engineerHref={factory?.engineerHref ?? "/simulate"} stage={stage} setStage={setStage} onRestart={() => { setSpec(null); setFactoryId(null); setStage("pick"); }} />;
+  if (stage === "pick" || stage === "sketch" || stage === "upload" || !spec)
+    return <Picker onPick={open} mode={stage === "sketch" || stage === "upload" ? stage : "pick"} setMode={(m) => setStage(m)} onSketchDone={openSketch} />;
+  return <Run key={runKey} spec={spec} name={factory?.name ?? spec.name} engineerHref={factory?.engineerHref ?? "/simulate"} stage={stage} setStage={setStage} onRestart={() => { setSpec(null); setFactoryId(null); setStage("pick"); }} />;
 }
 
 // ---------------------------------------------------------------- step 1: pick
 
-function Picker({ onPick, onSketch, sketching, onSketchDone, onSketchBack }: {
-  onPick: (id: string) => void; onSketch: () => void; sketching: boolean; onSketchDone: (s: ShedSpec) => void; onSketchBack: () => void;
+function Picker({ onPick, mode, setMode, onSketchDone }: {
+  onPick: (id: string) => void; mode: "pick" | "sketch" | "upload"; setMode: (m: "pick" | "sketch" | "upload") => void; onSketchDone: (s: ShedSpec) => void;
 }) {
   return (
     <div className="st-pick">
       <header className="st-top st-top-flat">
         <Link href="/" className="st-brand"><i />VentTwin</Link>
-        <Steps stage={sketching ? "sketch" : "pick"} />
+        <Steps stage={mode} />
         <Link href="/method" className="st-eng">For engineers</Link>
       </header>
-      {sketching ? <SketchRoom onDone={onSketchDone} onBack={onSketchBack} /> : (
+      {mode === "sketch" ? <SketchRoom onDone={onSketchDone} onBack={() => setMode("pick")} />
+        : mode === "upload" ? <UploadPlan onDone={onSketchDone} onBack={() => setMode("pick")} /> : (
         <main className="st-pick-in">
           <p className="st-eyebrow">Heat check · real physics in your browser · no sign-up</p>
           <h1>Which shop floor shall we check?</h1>
@@ -137,7 +143,14 @@ function Picker({ onPick, onSketch, sketching, onSketchDone, onSketchBack }: {
                 <span className="st-card-go">Check this floor →</span>
               </button>
             ))}
-            <button className="st-card st-card-sketch" onClick={onSketch}>
+            <button className="st-card st-card-up" onClick={() => setMode("upload")}>
+              <span className="st-thumb st-thumb-up"><b>PDF · PNG · JPG</b><i>↑</i></span>
+              <span className="st-card-k">Your drawing · about a minute</span>
+              <span className="st-card-t">Upload your floor plan</span>
+              <span className="st-card-b">Computer vision rebuilds walls, rooms, doors and equipment from your drawing; AI names them; you check it, then simulate any room.</span>
+              <span className="st-card-go">Upload a plan →</span>
+            </button>
+            <button className="st-card st-card-sketch" onClick={() => setMode("sketch")}>
               <span className="st-thumb st-thumb-sketch"><svg viewBox="0 0 120 70" aria-hidden><rect x="6" y="6" width="108" height="58" rx="2" /><rect x="20" y="18" width="16" height="12" className="h" /><rect x="70" y="36" width="22" height="12" className="h" /><rect x="50" y="16" width="10" height="10" /><line x1="6" y1="40" x2="6" y2="52" className="d" /><line x1="80" y1="6" x2="96" y2="6" className="d" /></svg></span>
               <span className="st-card-k">Your own floor · 30 seconds</span>
               <span className="st-card-t">Sketch your shop floor</span>
@@ -145,7 +158,7 @@ function Picker({ onPick, onSketch, sketching, onSketchDone, onSketchBack }: {
               <span className="st-card-go">Start sketching →</span>
             </button>
           </div>
-          <p className="st-foot">Got a CAD drawing or a plant twin file? <Link href="/simulate">Open it in the plan simulator</Link>.</p>
+          <p className="st-foot">Already have a VentTwin plant file (JSON)? <Link href="/simulate">Open it in the plan simulator</Link>.</p>
         </main>
       )}
     </div>
@@ -177,10 +190,16 @@ function Run({ spec, name, engineerHref, stage, setStage, onRestart }: {
   const [before, setBefore] = useState<Metrics | null>(null);
   const [camGoal, setCamGoal] = useState<CamGoal | null>(null);
   const probe = useRef<WalkerProbe>({ x: 0, z: 0 });
+  const home = useMemo<CamGoal>(() => {
+    const span = Math.max(spec.L, spec.W), mid = (spec.L + spec.W) / 2;
+    const r = Math.max(26, mid * 1.05);
+    return { pos: [spec.L / 2 + r * 0.62, spec.H + r * 0.85, spec.W / 2 - r * 0.78 - (span - mid) * 0.15], target: [spec.L / 2, 0, spec.W / 2], key: 0 };
+  }, [spec]);
   const layers: LayerState = { slice: "worker", source: "model", particles: true, hotspots: false, zSlice: spec.W / 2 };
 
   // scan → heat once the first 30 simulated minutes are done
-  useEffect(() => { if (stage === "scan" && settled && m) { const t = setTimeout(() => setStage("heat"), 600); return () => clearTimeout(t); } }, [stage, settled, m, setStage]);
+  const ready = stage === "scan" && settled && !!m;
+  useEffect(() => { if (ready) { const t = setTimeout(() => setStage("heat"), 700); return () => clearTimeout(t); } }, [ready, setStage]);
 
   const setHour = (h: number) => { sim.setHour(h); setSettleFrom(simS); };
 
@@ -195,7 +214,8 @@ function Run({ spec, name, engineerHref, stage, setStage, onRestart }: {
     }, 220);
   }, [sim]);
 
-  const applyFixes = (on: boolean) => {
+  const [showBefore, setShowBefore] = useState(false);
+  const applyFixes = (on: boolean, keepApplied = false) => {
     const t: Record<string, number> = {};
     for (const f of spec.fans) {
       const added = f.retrofit || f.proposed;
@@ -204,7 +224,7 @@ function Run({ spec, name, engineerHref, stage, setStage, onRestart }: {
     }
     ramp(t);
     if (fixes.some((f) => f.id === "shields")) sim.setShields(on && chosen.shields);
-    setApplied(on);
+    if (!keepApplied) setApplied(on);
     setSettleFrom(simS);
   };
 
@@ -214,19 +234,19 @@ function Run({ spec, name, engineerHref, stage, setStage, onRestart }: {
     if (!m || stage === "scan") return [];
     return workers.map((w, i) => ({
       id: w.id, x: w.x, z: w.z, color: m.sched[i].color, title: w.label,
-      value: `${m.wbgt[i].toFixed(1)}°C`, note: m.sched[i].short, pulse: m.sched[i].level >= 4,
+      value: `${m.wbgt[i].toFixed(1)}°C`, note: m.sched[i].short, pulse: m.sched[i].level >= 4, scale: Math.max(1.6, Math.max(spec.L, spec.W) / 19), lift: (i % 3) * 1.5,
     }));
-  }, [m, workers, stage]);
+  }, [m, workers, stage, spec]);
 
   const unsafe = m ? m.sched.filter((s) => s.level >= 3).length : 0;
   const lost = m ? m.capacity - m.productive : 0;
 
   return (
     <div className="st-root">
-      <div className="st-stage">
+      <div className={`st-stage ${stage === "heat" || stage === "fix" ? "with-panel" : ""}`}>
         <ThermalScene spec={spec} domain={domain} live={sim.live} minute={0} layers={layers} cutaway view="orbit"
           retrofit={applied && chosen.fans} shields={sim.controls.shields} hotspotExcess={2} hotNodes={new Set()} probe={probe}
-          camGoal={camGoal} autoRotate={stage === "scan"} markers={markers} showPods={false} />
+          camGoal={camGoal} home={home} xray autoRotate={stage === "scan"} markers={markers} showPods={false} />
       </div>
 
       <header className="st-top">
@@ -254,7 +274,7 @@ function Run({ spec, name, engineerHref, stage, setStage, onRestart }: {
               <li className={simS > SETTLE_S * 0.75 ? "ok" : ""}>Checking every workstation against heat-stress limits</li>
             </ul>
             <div className="st-bar"><i style={{ width: `${Math.min(100, (simS / SETTLE_S) * 100)}%` }} /></div>
-            <small>{(simS / 60).toFixed(0)} of 30 simulated minutes · {sim.stats ? `${sim.stats.simMinPerSec.toFixed(0)}× real time` : "starting"}</small>
+            <small>{Math.min(30, simS / 60).toFixed(0)} of 30 simulated minutes · {sim.stats ? `${sim.stats.simMinPerSec.toFixed(0)}× real time` : "starting"}</small>
           </div>
         </div>
       )}
@@ -289,21 +309,12 @@ function Run({ spec, name, engineerHref, stage, setStage, onRestart }: {
         <aside className="st-panel">
           <p className="st-eyebrow">Fix it · {hh(sim.controls.hour)}</p>
           <h2 className="st-verdict">{applied ? "Watch the heat drain out." : "VentTwin proposes:"}</h2>
-          <div className="st-fixes">
-            {fixes.map((f) => (
-              <label key={f.id} className={`st-fix ${chosen[f.id] ? "on" : ""}`}>
-                <input type="checkbox" checked={chosen[f.id]} disabled={applied || (f.id === "smart" && !chosen.fans)} onChange={(e) => setChosen({ ...chosen, [f.id]: e.target.checked })} />
-                <span><b>{f.title}</b><small>{f.why}</small><em>{f.cost} · indicative</em></span>
-              </label>
-            ))}
-          </div>
-          {!applied ? (
-            <div className="st-actions">
-              <button className="st-primary" disabled={!Object.values(chosen).some(Boolean)} onClick={() => applyFixes(true)}>Apply the fixes</button>
-              <button className="st-ghost" onClick={() => setStage("heat")}>← Back</button>
-            </div>
-          ) : (
+          {applied && (
             <>
+              <div className="st-toggle" role="group" aria-label="Compare">
+                <button className={!showBefore ? "" : "on"} onClick={() => { if (!showBefore) { setShowBefore(true); applyFixes(false, true); } }}>Before</button>
+                <button className={showBefore ? "" : "on"} onClick={() => { if (showBefore) { setShowBefore(false); applyFixes(true, true); } }}>With fixes</button>
+              </div>
               <div className="st-compare">
                 <Compare label="Safe working time" unit="%" d={0} a={(100 * before.productive) / before.capacity} b={(100 * m.productive) / m.capacity} higher />
                 <Compare label="Hottest workstation WBGT" unit="°C" a={before.hottest} b={m.hottest} />
@@ -313,10 +324,24 @@ function Run({ spec, name, engineerHref, stage, setStage, onRestart }: {
               <p className="st-settle">{settled ? "Settled — 30 simulated minutes since the change." : `Air is settling… ${((simS - settleFrom) / 60).toFixed(0)} of 30 simulated minutes`}</p>
               <WorkerList workers={workers} m={m} before={before} onFly={flyTo} />
               <div className="st-actions">
-                <button className="st-primary" disabled={!settled} onClick={() => setStage("report")}>See the report →</button>
-                <button className="st-ghost" onClick={() => applyFixes(false)}>Undo, show before</button>
+                <button className="st-primary" disabled={!settled || showBefore} onClick={() => setStage("report")}>See the report →</button>
               </div>
             </>
+          )}
+          <div className={`st-fixes ${applied ? "small" : ""}`}>
+            {applied && <p className="st-fixes-h">Fixes in this test</p>}
+            {fixes.map((f) => (
+              <label key={f.id} className={`st-fix ${chosen[f.id] ? "on" : ""}`}>
+                <input type="checkbox" checked={chosen[f.id]} disabled={applied || (f.id === "smart" && !chosen.fans)} onChange={(e) => setChosen({ ...chosen, [f.id]: e.target.checked })} />
+                <span><b>{f.title}</b><small>{f.why}</small><em>{f.cost} · indicative</em></span>
+              </label>
+            ))}
+          </div>
+          {!applied && (
+            <div className="st-actions">
+              <button className="st-primary" disabled={!Object.values(chosen).some(Boolean)} onClick={() => applyFixes(true)}>Apply the fixes</button>
+              <button className="st-ghost" onClick={() => setStage("heat")}>← Back</button>
+            </div>
           )}
         </aside>
       )}

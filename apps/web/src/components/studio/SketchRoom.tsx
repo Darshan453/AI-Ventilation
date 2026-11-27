@@ -65,7 +65,7 @@ export function SketchRoom({ onDone, onBack }: { onDone: (s: ShedSpec) => void; 
     setItems([...items, { id: Math.random().toString(36).slice(2, 8), tool, x, z }]);
   };
 
-  const heatKw = useMemo(() => items.reduce((a, it) => a + ({ furnace: 39, oven: 13, machine: 7, compressor: 8, bench: 0.3 } as Record<string, number>)[it.tool] ?? 0, 0), [items]);
+  const heatKw = useMemo(() => items.reduce((a, it) => a + (({ furnace: 39, oven: 13, machine: 7, compressor: 8, bench: 0.3 } as Record<string, number | undefined>)[it.tool] ?? 0), 0), [items]);
   const cells = (L + 3) * (W + 3) * (H + 1);
 
   const build = () => {

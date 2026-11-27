@@ -3,11 +3,12 @@
 
 /* hero */
 .hx-hero { position: relative; min-height: min(920px, 100vh); margin-top: -72px; display: flex; align-items: center; overflow: hidden; }
-.hx-twin { position: absolute; inset: 0; }
+.hx-twin { position: absolute; top: 0; bottom: 0; right: 0; left: 34%; }
+@media (max-width: 900px) { .hx-twin { left: 0; } }
 .hx-twin canvas { pointer-events: none; }
 .hx-twin-loading { background: radial-gradient(800px 400px at 70% 40%, rgba(255,106,43,.18), transparent 70%); }
 .hx-hero-shade { position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, rgba(10,10,12,.96) 0%, rgba(10,10,12,.82) 34%, rgba(10,10,12,.15) 65%, rgba(10,10,12,0) 100%),
+  background: linear-gradient(90deg, rgba(10,10,12,1) 0%, rgba(10,10,12,.92) 36%, rgba(10,10,12,.2) 52%, rgba(10,10,12,0) 70%),
               linear-gradient(0deg, rgba(10,10,12,1) 0%, rgba(10,10,12,0) 22%); }
 .hx-hero-in { position: relative; z-index: 2; width: min(1320px, 100%); margin: 0 auto; padding: 120px 24px 80px; }
 .hx-hero h1 { margin: 0; max-width: 760px; font-size: clamp(40px, 6.2vw, 82px); line-height: .98; letter-spacing: -0.045em; font-weight: 700; }
@@ -50,7 +51,8 @@
 .hx-why p { margin: 0; color: var(--hx-muted); line-height: 1.55; font-size: 15.5px; }
 
 .hx-proof { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: center; }
-.hx-proof p { color: var(--hx-muted); font-size: 17px; line-height: 1.6; }
+.hx-proof p { color: var(--hx-muted); font-size: 17px; line-height: 1.6; margin: 18px 0; }
+.hx-proof p.hx-eyebrow { color: var(--hx-amber); font-size: 12.5px; margin: 0 0 14px; }
 .hx-link { color: var(--hx-heat); font-weight: 650; text-decoration: none; }
 .hx-proof table { width: 100%; border-collapse: collapse; font-size: 16px; background: rgba(255,255,255,.02); border: 1px solid var(--hx-line); border-radius: 18px; overflow: hidden; }
 .hx-proof th { text-align: left; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--hx-faint); padding: 16px 18px; border-bottom: 1px solid var(--hx-line); }
@@ -70,3 +72,4 @@
   .hx-proof { grid-template-columns: 1fr; }
   .hx-live { display: none; }
 }
+.l-head { position: relative; z-index: 10; }

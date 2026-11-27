@@ -372,6 +372,48 @@ three proposed extracts → then `/evidence` to answer "where is your data from?
   (Krishnamurthy 2017 doi:10.1016/j.shaw.2016.08.005; Venugopal 2016 doi:10.3390/ijerph13010089),
   SYNTHETIC loggers — and what the calibration does and does not prove.
 
+### 6.13 Guided app `/app` and new home page (added 2026-11-25)
+
+- **`/app` (nav: Heat check)** — the product for non-engineers, four steps: Pick a floor (demo foundry,
+  traced plant hall, or a 30-second **sketcher**) → See the heat (live sim on ERA5 2 May 2024, 10:00;
+  worker rings + labels coloured by an ACGIH-style work/rest schedule; time-of-day slider) → Fix it
+  (advisor's extract fans, radiant shields, smart fan speed at 60%; Before / With-fixes toggle; settles
+  30 sim-min) → one-page printable report. Code: `components/studio/{Studio,SketchRoom,factories,HeroTwin}.tsx`,
+  `lib/thermal/workrest.ts`, `app/app/{page.tsx,studio.css}`, images in `public/app/`.
+- **Work/rest table** (`workrest.ts`): moderate 28.0/29.0/30.0/31.5 °C, heavy 26.0/27.5/29.0/30.5 °C →
+  continuous / 45-15 / 30-30 / 15-45 / stop. Screening only; labelled as such in the app.
+- **Verified in Chrome (10:00, 2 May 2024):** foundry hottest WBGT 34.1 → 30.7 °C, safe working time
+  30 → 35 %, fan power 4.40 → 6.85 kW; plant hall 33.3 → 32.5 °C, safe time 0 → 20 % (+60 min/h ≈ 8
+  worker-hours per shift), fans 0 → 2.9 kW; sketch room builds and runs.
+- **Home** (`components/harness/HomeV2.tsx`, `home.css`): live foundry sim behind the headline, sourced
+  problem stats, three steps, why-different, model-vs-measured table. Nav cut to Heat check · How it
+  works · Evidence · For engineers. The old `LandingSections.tsx` is no longer used.
+- `ThermalScene` gained optional `markers`, `autoRotate`, `home`, `xray`, `showPods` props; `/thermal`
+  unchanged (re-checked: −39 % fan energy, −4.1 peak WBGT).
+
+### 6.14 Upload a plan → rooms (vision + GenAI) (added 2026-11-27)
+
+- **Backend** `backend/app/plan_extract.py` + `POST /api/plan/extract` (multipart `file`, `options` JSON:
+  `use_ai`, `extra_walls`, `merges`, `carry`). Nothing is stored. CLI: `python -m app.plan_extract <plan> <outdir> [--no-ai]`.
+- **Vision (OpenCV, deterministic):** PDF page rendered with PyMuPDF or image loaded; walls = long bold
+  strokes ∪ double-line bands (thickness-capped so merged machinery is dropped); collinear gaps bridged and
+  wall ends snapped to nearby walls (each bridge = an opening); building = convex hull of the wall network
+  clipped to the exterior-wall frame; rooms = free-space components (tiny fragments merged); equipment =
+  clusters of non-wall ink. Room ids are stable for a given drawing + extra walls.
+- **GenAI (Gemini, set-of-marks):** sees the drawing with R#/E# marks; returns room names/kinds, equipment
+  category + heat class + real/not, groups of marks that are one room, and a scale estimate. It never
+  outputs coordinates. Falls back to placeholders without a key.
+- **Review UI** `apps/web/src/components/studio/UploadPlan.tsx` (in `/app`, card "Upload your floor plan"):
+  vision result in seconds, AI labels arrive later; set building width (AI estimate pre-filled), ceiling,
+  rename, merge (shift-click + Merge), add a wall (two clicks → re-run), mark "not a room", fix equipment;
+  then Simulate → `buildZoneSpec` → the same heat / fix / report flow. Needs the backend on :8010.
+- **Tested on the team's ground-floor raster (965×839 px):** vision 26 candidate rooms / 80 equipment in
+  ~1.4 s CLI (~13 s through the browser on this laptop); Gemini merged 3 split areas → 21 named rooms and
+  estimated the width at 82.5 m from dock doors and trucks (~100 s); plant room simulated live in 3D.
+  Room names on a drawing without text labels are the AI's inference — say so.
+- Limits: tuned on CAD-style drawings (bold walls). Thin-line or hand-drawn plans need more manual walls;
+  curved walls are approximated; multi-page PDFs use page 1.
+
 ## 7. Numbers used in the demo and what they actually are
 
 | Figure | Where | What it is |
