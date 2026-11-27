@@ -239,7 +239,8 @@ function Run({ spec, name, engineerHref, stage, setStage, onRestart }: {
   }, [m, workers, stage, spec]);
 
   const unsafe = m ? m.sched.filter((s) => s.level >= 3).length : 0;
-  const lost = m ? m.capacity - m.productive : 0;
+  // minutes of rest per hour for the average workstation (capacity is 60 min × workstations)
+  const lost = m && m.capacity ? Math.round((60 * (m.capacity - m.productive)) / m.capacity) : 0;
 
   return (
     <div className="st-root">
