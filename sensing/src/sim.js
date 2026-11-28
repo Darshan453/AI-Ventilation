@@ -4,6 +4,7 @@ import mqtt from "mqtt";
 import { NODES, PILOT } from "./config.js";
 import { insertFanSample, insertReadings } from "./db.js";
 import { meanVelocity, rhAt, tempAt } from "./physics.js";
+import { relayAccepts, shiftOf } from "./rules.js";
 
 const TOPIC = "venttwin/pilot";
 
@@ -28,10 +29,22 @@ export class Simulator {
     this.client.on("message", (topic, payload) => {
       if (topic !== `${TOPIC}/fan/cmd`) return;
       try {
-        this.fanOn = Boolean(JSON.parse(payload.toString()).on);
+        const want = Boolean(JSON.parse(payload.toString()).on);
+        // Same local interlock as firmware/node.ino: the relay refuses a stop
+        // while the shift contact reports occupied.
+        const ok = relayAccepts(want, {
+          occupied: shiftOf(Math.max(this.minute, 0)) !== null,
+          mandatory: PILOT.fan.mandatory_when_occupied !== false,
+        });
+        if (ok) this.fanOn = want;
         this.client.publish(
           `${TOPIC}/fan/state`,
-          JSON.stringify({ on: this.fanOn, kw: this.fanOn ? PILOT.fan.kw : 0, ts: Date.now() }),
+          JSON.stringify({
+            on: this.fanOn,
+            kw: this.fanOn ? PILOT.fan.kw : 0,
+            ts: Date.now(),
+            ...(ok ? {} : { refused: true, reason: "relay interlock: stop refused during occupied shift" }),
+          }),
         );
       } catch {
         /* malformed command ignored */

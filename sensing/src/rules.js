@@ -128,6 +128,42 @@ export function hysteresis(prev, temp, onC, offC) {
 }
 
 /**
+ * One control step. Priority, highest first:
+ *   1. Safety interlock — during an occupied shift a mandatory extract is held
+ *      ON. Neither hysteresis nor any override can switch it off.
+ *   2. Active manual override (boost, or a stop outside occupied hours).
+ *   3. Hysteresis on the worker-zone mean.
+ * Temperature control therefore saves energy only outside occupied shifts on a
+ * relay fan; it never trades worker ventilation for kWh.
+ */
+export function controlDecision({ prevOn, mean, occupied, mandatory, override, onC, offC }) {
+  if (occupied && mandatory) {
+    if (override?.on) return { want: true, reason: "override: manual boost (interlock holds ON in shift)" };
+    return { want: true, reason: "interlock: mandatory extract held ON during the occupied shift" };
+  }
+  if (override) {
+    return { want: Boolean(override.on), reason: `override: manual ${override.on ? "boost" : "stop"}` };
+  }
+  const want = hysteresis(prevOn, mean, onC, offC);
+  if (mean == null || Number.isNaN(mean)) return { want, reason: "hysteresis: no worker reading, holding state" };
+  const reason =
+    mean >= onC
+      ? `hysteresis: zone ${mean.toFixed(1)} °C ≥ ${onC} °C`
+      : mean <= offC
+        ? `hysteresis: zone ${mean.toFixed(1)} °C ≤ ${offC} °C`
+        : `hysteresis: zone ${mean.toFixed(1)} °C inside band`;
+  return { want, reason };
+}
+
+/**
+ * Relay-side interlock (mirrors firmware/node.ino): the relay itself refuses a
+ * stop while the shift contact reports occupied, whatever the software says.
+ */
+export function relayAccepts(requestedOn, { occupied, mandatory }) {
+  return requestedOn || !(occupied && mandatory);
+}
+
+/**
  * Safety interlock: during an occupied shift, mandatory extract cannot be
  * switched off from the application. An override may add ventilation only.
  */

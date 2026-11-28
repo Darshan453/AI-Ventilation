@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { useProjectStore } from "@/lib/store";
 import { useSensingStore, type SensingNode } from "@/lib/sensing";
+import dynamic from "next/dynamic";
+
+const ShiftChart = dynamic(() => import("@/components/charts/ShiftChart").then((m) => m.ShiftChart), { ssr: false, loading: () => <div style={{ height: 190 }} /> });
 
 function fmtMinute(day: number, minute: number) {
   const h = String(Math.floor(minute / 60)).padStart(2, "0");
@@ -339,6 +342,9 @@ export default function SensingPanel() {
             </div>
 
             <Section n="04" title="Before / after by shift — simulated baseline vs controlled">
+              <div className="mb-2">
+                <ShiftChart slices={state.history_chart ?? state.history} controlFrom={0} limit={limit} />
+              </div>
               <div className="mono grid grid-cols-[0.7fr_0.6fr_0.9fr_0.9fr_1fr_0.7fr] gap-2 border-b border-[var(--line-soft)] pb-1 text-[8px] uppercase tracking-[0.14em] text-[var(--faint)]">
                 <span>day</span>
                 <span>shift</span>
