@@ -176,7 +176,7 @@ POST http://127.0.0.1:8020/api/fan   {"on":true,"minutes":60}`}</div>
                   <tbody>
                     <tr><td>Hotspot</td><td>Node above 34.0 °C for ≥10% of 480 occupied shift minutes, in ≥2 shifts; evaluated per (day, shift) on stored rows.</td></tr>
                     <tr><td>Fan hysteresis</td><td>On at 33.5 °C, off at 32.0 °C, on the mean of three worker nodes at 1.2 m.</td></tr>
-                    <tr><td>Interlock</td><td>Fan-off refused during an occupied shift (<code>override_blocked</code>), from API and relay.</td></tr>
+                    <tr><td>Interlock</td><td>Mandatory extract is held ON for the whole occupied shift: hysteresis cannot switch it off, a manual stop is refused (<code>override_blocked</code>), and the relay refuses it too (<code>relay_refused</code>). A stop set before a shift is cancelled when the shift starts (<code>override_cancelled</code>). Hysteresis saves energy outside occupied hours only.</td></tr>
                     <tr><td>Override</td><td>60 minutes, then <code>override_expired</code> and back to automatic.</td></tr>
                     <tr><td>ACH</td><td>mean_v × openings area × 3600 / volume; unavailable below 8 usable grid points.</td></tr>
                     <tr><td>Energy</td><td>On-minutes × 0.75 kW per shift.</td></tr>

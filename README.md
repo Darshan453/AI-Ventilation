@@ -1,5 +1,10 @@
 # VentTwin — Ventilation Intelligence
 
+**One flow at `/app`:** upload a 2D floor plan (or open the built-in sample) → OpenCV traces walls, rooms,
+doors and equipment, AI names them → the whole plant is built in 3D, inside and out → a live 3D heat-and-airflow
+simulation of the whole plant runs inside that model → the advisor's fixes are applied in place with
+before / after → printable report and the live sensor pilot. See `HANDOFF.md` §6.20.
+
 Turn a factory floor plan and 5–6 walkthrough photos into an interactive 3D digital twin with a
 first-person walkthrough — the foundation for ventilation planning, airflow analysis and scenario
 comparison.
@@ -40,10 +45,10 @@ full orchestrator, WebSocket stream and 3D viewer (marked `demo` / `deterministi
 ```bash
 cd apps/web
 npm install
-NEXT_PUBLIC_API_BASE=http://127.0.0.1:8010 npx next dev -p 3001   # http://localhost:3001
+NEXT_PUBLIC_API_BASE=http://127.0.0.1:8010 npm run dev   # http://localhost:3000
 ```
 
-If 3001 is also taken, choose any free port. Put `NEXT_PUBLIC_API_BASE` in `apps/web/.env.local`
+If 3000 is taken, run `npx next dev -p <port>`. Put `NEXT_PUBLIC_API_BASE` in `apps/web/.env.local`
 instead of prefixing it each time.
 
 ### Demo dataset

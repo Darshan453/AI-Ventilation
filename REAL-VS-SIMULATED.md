@@ -19,8 +19,11 @@ plant access. That is the write-up's contingency route, not plant proof.
 - **Controller** — hysteresis ON 33.5 °C / OFF 32.0 °C on the mean of the three
   worker nodes at 1.2 m; publishes `fan/cmd`; ignores its own echo; logs
   `fan_on` / `fan_off` with the reason.
-- **Safety interlock** — an API stop during an occupied shift is refused
-  (`override_blocked`), and the ESP32 sketch refuses it at the relay too.
+- **Safety interlock** — during an occupied shift the mandatory extract is **held ON**:
+  hysteresis cannot switch it off, an API stop is refused (`override_blocked`), the relay
+  refuses it too (`relay_refused`, mirrored in the ESP32 sketch), and a stop set before a
+  shift is cancelled when the shift starts (`override_cancelled`). Hysteresis saves energy
+  only outside occupied hours on this relay fan.
 - **Manual override** — 60 min TTL, then `override_expired` and a return to
   automatic control.
 - **ACH** — mean of a 12-point velocity grid × 5.4 m² openings × 3600 ÷ 1086 m³.
@@ -73,3 +76,80 @@ plant access. That is the write-up's contingency route, not plant proof.
 4. Then run the trial the write-up describes: baseline fan off for 3–5 days,
    enable hysteresis, compare shift-level minutes-above-threshold and the
    indoor−outdoor temperature series over 1–2 weeks.
+
+## 3D thermal twin (`/thermal`) — added 2026-11-25
+
+One line version: the **physics model and the whole UI are real software**; the
+**zone is a representative foundry-style layout** and **every number is modelled**.
+
+Real (running code):
+
+- 3D buoyant-airflow + heat solver, `apps/web/src/lib/thermal/solver.ts`: 1 m staggered
+  grid (48×10×24 m), Boussinesq buoyancy relative to outdoor air, semi-Lagrangian
+  advection, SOR pressure projection, openings as outdoor-pressure boundaries (real stack
+  effect), fans as fixed-flux faces, roof solar gain, eddy diffusion, CO₂ as a tracer.
+  A global energy balance is enforced every step (heat in − heat out through openings/fans).
+- Fan controller (`run.ts`): always-on / relay / VFD with hysteresis on **worker-zone air
+  minus outdoor**, 40% interlocked minimum while occupied, affinity-law power (kW·speed³).
+- Metrics: hotspot rule (≥ 2 K above outdoor for ≥ 10% of the shift, weather-normalised),
+  WBGT estimate (Stull wet-bulb + 150 mm globe heat balance), ACH from boundary outflow,
+  fan kWh, CO₂. The verdict applies the write-up rule: the energy saving counts only if
+  WBGT, excess heat and hotspot area are all ≤ baseline.
+- Checks run: headless runs, timestep convergence (dt 10 vs 20 s: worker excess 0.8 vs 1.1 K),
+  page driven in real Chrome over CDP (overview, section, walk, tour), no console errors.
+
+Modelled / assumed — say "in our model" for every one of these:
+
+- **The layout** (`pilot.ts`): furnaces, pour, cooling line, fans, louvres are typical
+  values, **not Plant 4/5**. Replace with the survey before quoting anything.
+- Heat loads, radiant fractions (50% of radiant output re-released at floor level, 35% of
+  roof gain to floor), shield effectiveness (**60% assumed**), drag and eddy diffusivity.
+- Default result (precomputed, `public/thermal/default.*`, with envelope losses): fan energy
+  35.2 → 21.6 kWh/shift (−39%), peak WBGT 37.8 → 33.7 °C, hotspot floor 25% → 22%, hotspot nodes
+  N1, N8 → N8. **Model outputs, not savings.**
+- Envelope: walls 2.0 W/m²K, sheet roof 4.5 W/m²K, 0.5 ACH infiltration (assumed U-values).
+- Not validated CFD. Results move by ~0.3 K between dt 10 s and 20 s; the UI says so.
+
+Regenerate the precomputed default after changing `pilot.ts` or the solver:
+`cd apps/web && npx tsx scripts/thermal-precompute.ts` (~5 min). Headless check:
+`npx tsx scripts/thermal-check.ts 6 8 20`.
+
+## Plan → zone simulation (`/simulate`) and live mode — added 2026-11-25
+
+Real (running code): any room of an uploaded plan (project API, twin/scene JSON, or the built-in
+synthetic sample factory) is rasterised to the 1 m grid; doors/windows/vents on the room boundary
+become connected spaces (outdoors, or a neighbouring room at outdoor + 1.5 K); equipment becomes
+heat sources and solid bodies; fans are mounted in the nearest wall face; an advisor proposes a
+targeted extract at the hottest source. Live mode steps the solver continuously and responds to fan
+speed, door open/close, shields and clock hour within seconds; the energy balance is shown live.
+Verified in Chrome over CDP on the sample factory and on the BEC twin (Milling Room 2, 60 sim-min/s).
+
+Modelled / assumed: **heat loads are category defaults** (`fromScene.ts` HEAT_TABLE, editable in the
+UI) because a plan only says "high/low heat"; fan flow from drawn diameter (6.25·d² m³/s, ≤ 12);
+door cells are at least 1 m wide on the grid; rooms over 45,000 cells are refused for live mode;
+rooms with no traced door get an assumed make-up louvre only when a fan is present (stated in-app).
+The BEC twin is the user's own trace and is loaded from local disk — it is not shipped in `public/`.
+
+Jury material: `/method` (requirements traceability, model, M&V plan, indicative BOM, 24 Q&As).
+
+## Plant drawing, weather and calibration (`/simulate`, `/evidence`) — added 2026-11-25
+
+| Item | Status |
+|---|---|
+| Plant layout (`plantScene.ts`) | **Traced by hand** from the team's raster drawing. Scale **inferred** from trailer length (0.225 m/px). Process names and door positions are **our reading** of the drawing. Heat loads are **category defaults**. Ceiling heights **assumed**. |
+| Outdoor weather (`weather.ts`) | **Real** ERA5 reanalysis, hourly, Coimbatore grid cell, Mar–May 2024 (Open-Meteo archive). Outdoor area data, not measured at any plant. |
+| WBGT benchmarks | **Published** field studies (Krishnamurthy 2017; Venugopal 2016) and ACGIH/ISO limits. Used as benchmarks only. |
+| Logger file `demo-loggers-2024-05-02.csv` | **Synthetic.** Generated by the model itself with a hidden heat multiplier, noise and bias. Proves the calibration procedure; proves nothing about the physics. |
+| Production-hall results | **Model output** on the traced layout with real outdoor weather. |
+| Foundry WBGT benchmark (`benchmark.json`) | **Published measurements** from other foundries (Sharma 2025; Jafari 2020) compared with **model output** for the pilot bay on real weather. Pouring and bay average inside the measured bands; furnace operator 1.5–2.5 K high. Not data from any target plant. |
+
+## Whole-plant twin (`/app`) — added 2026-11-28
+
+Real (running code): OpenCV plan tracing; the whole plant rasterised to one 1 m 3D grid (rooms, partitions,
+doorways, doors to outdoors, equipment); the same buoyant-flow + heat solver as the pilot zone; the advisor's
+recommendations and their live before/after.
+
+Modelled / assumed — say "in our model": heat loads by equipment category; partitions one 1 m cell thick; fan
+sizes and positions from the advisor; costs indicative. **Sample plan:** geometry is the live OpenCV result
+(four merges); room names, equipment types and the six DG sets were labelled by hand from the drawing because the
+Gemini quota was used up — the app states this. Not measured, not CFD.

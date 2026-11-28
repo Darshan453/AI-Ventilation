@@ -8,10 +8,11 @@ const FAQ: [string, React.ReactNode][] = [
   [
     "Is this CFD?",
     <>
-      No. Airflow is computed on a fast screen-space solver over the plant layout, including obstacles, doorway
-      exchange and stagnation detection. It is built for planning conversations and re-runs in under a second.
-      An OpenFOAM run on the same scene graph is the intended production path; it has not been implemented or
-      validated.
+      Two models. The plant-wide airflow screen is a fast 2D solver for layout conversations. The pilot-zone
+      thermal twin is a coarse 3D computational model — Boussinesq buoyant flow on a 1 m grid with pressure
+      projection, heat transport, real openings, fans and envelope losses, with the energy balance enforced every
+      step. Neither is validated production CFD; OpenFOAM on the same geometry is the validation path. See the{" "}
+      <Link href="/method">method</Link>.
     </>,
   ],
   [
@@ -26,10 +27,11 @@ const FAQ: [string, React.ReactNode][] = [
   [
     "Will it work with my drawing?",
     <>
-      Yes, with a caveat on effort. The demo plant was traced from a vector PDF with its scale taken from a
-      dimension on the sheet; a new drawing is currently calibrated by hand, roughly an hour per drawing.
-      Automatic calibration is designed but not built. A scanned or hand-drawn plan needs more care than a
-      vector PDF.
+      Usually. Upload a PDF, PNG or JPG in the <Link href="/app">plant twin</Link>: computer vision traces walls,
+      rooms, doors and equipment in seconds, and an AI model names what it found. You type one known width to set
+      the scale, then fix names or merge rooms with a click. CAD-style drawings with bold walls trace best;
+      thin-line, hand-drawn or very dense sheets need a few manual walls or merges. If the AI is unavailable,
+      rooms get placeholder names you can edit — the geometry does not depend on it.
     </>,
   ],
   [
@@ -123,7 +125,7 @@ export default function FaqPage() {
         <CtaBand
           title="Prefer to see it?"
           body="The demo twin needs no setup and no account."
-          actions={[{ href: "/projects/prj_ddbc7ce812", label: "Open the demo twin" }]}
+          actions={[{ href: "/app", label: "Open the plant twin" }]}
         />
       </div>
     </main>

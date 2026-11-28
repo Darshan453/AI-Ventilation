@@ -2,7 +2,7 @@
 // interlock. Runs off the MQTT stream, exactly as it would on site.
 import mqtt from "mqtt";
 import { PILOT } from "./config.js";
-import { hysteresis, overrideDecision, shiftOf, fmtClock } from "./rules.js";
+import { controlDecision, overrideDecision, shiftOf, fmtClock } from "./rules.js";
 import { insertFanEvent } from "./db.js";
 
 const TOPIC = "venttwin/pilot";
@@ -43,9 +43,12 @@ export class Controller {
         return;
       }
       if (topic.endsWith("/state")) {
+        // The relay is the source of truth. If it reports something other than
+        // what we commanded, it refused (local interlock) — adopt its state.
         const on = Boolean(msg.on);
-        if (this.busy || on === this.fanOn) return;
+        if (on === this.fanOn) return;
         this.fanOn = on;
+        if (msg.refused) this.log("relay_refused", msg.reason ?? "relay interlock", "relay");
         return;
       }
       this.latest.set(msg.node_id, msg);
@@ -65,27 +68,26 @@ export class Controller {
     if (this.busy) return;
     const { day, minute } = this.clock;
     const mean = occupiedMean(this.latest);
-    if (mean == null) return;
-    const wasActive = this.overrideActive(day, minute);
-    if (this.override && !wasActive) {
+    const mandatory = PILOT.fan.mandatory_when_occupied !== false;
+    if (this.override && !this.overrideActive(day, minute)) {
       this.log("override_expired", `manual ${this.override.on ? "on" : "off"} released`, "system");
       this.override = null;
     }
-
-    let want;
-    let reason;
-    if (this.overrideActive(day, minute)) {
-      want = this.override.on;
-      reason = `override until ${fmtClock(Math.floor(this.override.untilAbs / 1440), this.override.untilAbs % 1440)}`;
-    } else {
-      want = hysteresis(this.fanOn, mean, PILOT.fan.on_c, PILOT.fan.off_c);
-      reason =
-        mean >= PILOT.fan.on_c
-          ? `hysteresis: zone ${mean.toFixed(1)} °C ≥ ${PILOT.fan.on_c} °C`
-          : mean <= PILOT.fan.off_c
-            ? `hysteresis: zone ${mean.toFixed(1)} °C ≤ ${PILOT.fan.off_c} °C`
-            : `hysteresis: zone ${mean.toFixed(1)} °C inside band`;
+    // A stop accepted before the shift must not carry into it.
+    if (this.override && !this.override.on && this.occupied && mandatory) {
+      this.log("override_cancelled", "manual stop ended: occupied shift started", "system");
+      this.override = null;
     }
+
+    const { want, reason } = controlDecision({
+      prevOn: this.fanOn,
+      mean,
+      occupied: this.occupied,
+      mandatory,
+      override: this.override,
+      onC: PILOT.fan.on_c,
+      offC: PILOT.fan.off_c,
+    });
 
     this.lastDecision = { mean, want, reason, at: fmtClock(day, minute) };
     if (want === this.fanOn) return;

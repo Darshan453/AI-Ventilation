@@ -50,8 +50,8 @@ export default function ProductPage() {
           lede="VentTwin turns one drawing and a handful of photos into a metric 3D reconstruction, then layers ventilation analysis on top of it. This page describes exactly what each layer does — and where the model stops."
         />
         <div className="l-actions">
-          <Link href="/projects/prj_ddbc7ce812" className="l-btn l-btn-light">
-            Open the demo twin
+          <Link href="/app" className="l-btn l-btn-light">
+            Open the plant twin
           </Link>
           <Link href="/docs" className="l-btn l-btn-ghost">
             Run it yourself
@@ -201,7 +201,7 @@ export default function ProductPage() {
           title="Walk the demo, then try it on one zone"
           body="The demo needs no setup. A pilot starts with your drawing, not ours."
           actions={[
-            { href: "/projects/prj_ddbc7ce812", label: "Open demo twin" },
+            { href: "/app", label: "Open the plant twin" },
             { href: "/contact", label: "Start a pilot", variant: "ghost" },
           ]}
         />
