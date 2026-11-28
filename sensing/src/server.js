@@ -149,8 +149,16 @@ app.get("/api/health", async (_req, res) => {
 });
 
 app.get("/api/state", async (_req, res) => {
-  const rows = await loadReadings(PILOT.start_day);
-  const samples = await loadFanSamples(PILOT.start_day);
+  // baseline days + a rolling window of recent controlled days (bounded, however long it has run)
+  const recentFrom = Math.max(PILOT.control_from_day, simulator.clock().day - PILOT.recent_days);
+  const rows = [
+    ...(await loadReadings(PILOT.start_day, PILOT.control_from_day)),
+    ...(await loadReadings(recentFrom)),
+  ];
+  const samples = [
+    ...(await loadFanSamples(PILOT.start_day, PILOT.control_from_day)),
+    ...(await loadFanSamples(recentFrom)),
+  ];
   const latest = await latestReadings();
   const events = await recentFanEvents(10);
   const byId = new Map(NODES.map((n) => [n.id, n]));
@@ -251,6 +259,12 @@ app.get("/api/state", async (_req, res) => {
       after: after.filter((b) => b.hotspot),
     },
     history: shiftSlices(rows, samples).slice(-8),
+    history_chart: (() => {
+      const all = shiftSlices(rows, samples);
+      const base = all.filter((x) => x.day < PILOT.control_from_day);
+      const ctrl = all.filter((x) => x.day >= PILOT.control_from_day);
+      return [...base, ...ctrl.slice(-12)];
+    })(),
     events,
     ingest: {
       readings: await countReadings(),
@@ -264,7 +278,7 @@ app.get("/api/state", async (_req, res) => {
 
 app.get("/api/readings", async (req, res) => {
   const limit = Math.min(Number(req.query.limit ?? 50), 500);
-  const rows = await loadReadings(PILOT.start_day);
+  const rows = await loadReadings(Math.max(PILOT.start_day, simulator.clock().day - 2));
   res.json(rows.slice(-limit));
 });
 

@@ -27,7 +27,7 @@ const FAQ: [string, React.ReactNode][] = [
   [
     "Will it work with my drawing?",
     <>
-      Usually. Upload a PDF, PNG or JPG in the <Link href="/app">heat check</Link>: computer vision traces walls,
+      Usually. Upload a PDF, PNG or JPG in the <Link href="/app">plant twin</Link>: computer vision traces walls,
       rooms, doors and equipment in seconds, and an AI model names what it found. You type one known width to set
       the scale, then fix names or merge rooms with a click. CAD-style drawings with bold walls trace best;
       thin-line, hand-drawn or very dense sheets need a few manual walls or merges. If the AI is unavailable,
@@ -125,7 +125,7 @@ export default function FaqPage() {
         <CtaBand
           title="Prefer to see it?"
           body="The demo twin needs no setup and no account."
-          actions={[{ href: "/projects/prj_ddbc7ce812", label: "Open the demo twin" }]}
+          actions={[{ href: "/app", label: "Open the plant twin" }]}
         />
       </div>
     </main>

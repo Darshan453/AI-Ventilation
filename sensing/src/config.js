@@ -15,6 +15,9 @@ export const PILOT = {
   tick_ms: 1000,
   start_day: -2,
   control_from_day: 0,
+  // "after" figures use the baseline days plus this many most recent controlled days, so the
+  // state query stays constant-time however long the testbed has been running
+  recent_days: 6,
   openings_area_m2: 5.4,
   fan: {
     id: "fan-1",

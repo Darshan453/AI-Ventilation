@@ -11,6 +11,7 @@ import TiltedCard from "@/components/ui/reactbits/TiltedCard";
 import { HeroHeading } from "@/components/site/HeroHeading";
 import { HomeFaq } from "@/components/site/HomeFaq";
 import { useReveal } from "@/components/site/useReveal";
+import { StepRail, useMagnetic } from "@/components/site/HomeMotion";
 import "./home.css";
 
 const HeroTwin = dynamic(() => import("@/components/studio/HeroTwin"), { ssr: false, loading: () => <div className="hx-twin hx-twin-loading" /> });
@@ -24,9 +25,10 @@ const STATS: { to: number; decimals?: number; prefix?: string; suffix: string; t
 ];
 
 const STEPS: [string, string, string, string][] = [
-  ["01", "Pick or sketch a floor", "Use your plant drawing, open a CAD trace, or sketch the room in 30 seconds — size, furnaces, machines, doors.", "/app/step-pick.jpg"],
-  ["02", "See the heat your workers feel", "A 3D heat-and-airflow model runs in your browser on real weather. Every workstation gets a heat-stress reading and a safe work/rest schedule.", "/app/step-heat.jpg"],
-  ["03", "Fix it — and see what it buys", "Switch on the proposed extract fans, shields and smart fan control. Watch the heat drain out and the safe working time come back, before you spend a rupee.", "/app/step-fix.jpg"],
+  ["01", "Upload a 2D plan", "A CAD PDF, scan or phone photo. OpenCV traces walls, rooms, doors and machines; AI names them; you check it over your own drawing.", "/app/step-plan.jpg"],
+  ["02", "Get a 3D twin", "The whole plant rebuilt in 3D — floors, walls, doors, roof and every machine — inside and out, in the browser.", "/app/step-twin.jpg"],
+  ["03", "See air and heat move", "A live 3D heat-and-airflow simulation of the whole plant on real 2024 weather, drawn inside the same model, with every workstation's heat stress.", "/app/step-heat.jpg"],
+  ["04", "Apply the fixes", "Roof extracts, make-up louvres, shields and fan control are proposed room by room — apply them in the model and watch the heat drain out.", "/app/step-fix.jpg"],
 ];
 
 const WHY: [string, string][] = [
@@ -46,6 +48,7 @@ const LOOP: [string, string][] = [
 export function HomeV2() {
   const root = useRef<HTMLElement>(null);
   useReveal(root);
+  useMagnetic(root);
   const [b2] = benchmark.days;
   const pour = b2.nodes.find((n) => n.id === "N2")!;
   const bay = b2.nodes.reduce((a, n) => a + n.wbgtMean, 0) / b2.nodes.length;
@@ -59,17 +62,17 @@ export function HomeV2() {
           <HeroHeading />
           <BlurText
             className="hx-lede"
-            text="VentTwin turns a floor plan into a live 3D heat-and-airflow twin, shows how long each workstation can safely work, and tests ventilation fixes in seconds."
+            text="VentTwin turns a 2D floor plan into a 3D twin of your plant, simulates how heat and air move through it, and shows — in the same model — which fixes cool which workstations."
             animateBy="words"
             direction="bottom"
             delay={28}
             trigger="load"
           />
           <div className="hx-ctas">
-            <Link href="/app" className="hx-btn hx-btn-hot">Run a free heat check →</Link>
+            <Link href="/app" className="hx-btn hx-btn-hot">Turn a plan into a twin →</Link>
             <Link href="/evidence" className="hx-btn hx-btn-ghost">See the evidence</Link>
           </div>
-          <p className="hx-trust"><i />Real physics · real 2024 weather · benchmarked against measured foundry data</p>
+          <p className="hx-trust"><i />OpenCV + AI plan reading · real 3D physics · real 2024 weather · benchmarked against measured foundry data</p>
         </div>
       </section>
 
@@ -93,8 +96,9 @@ export function HomeV2() {
       <section className="hx-sec" id="how">
         <div data-reveal="children">
           <p className="hx-eyebrow">How it works</p>
-          <h2>Three steps. About a minute.</h2>
+          <h2>From a drawing to tested fixes — in one model.</h2>
         </div>
+        <StepRail labels={["Plan", "3D twin", "Airflow & heat", "Fixes"]} />
         <div className="hx-steps" data-reveal="children">
           {STEPS.map(([n, t, d, img]) => (
             <article key={n}>
@@ -120,7 +124,7 @@ export function HomeV2() {
             </article>
           ))}
         </div>
-        <div className="hx-center"><Link href="/app" className="hx-btn hx-btn-hot">Try it now — no sign-up</Link></div>
+        <div className="hx-center"><Link href="/app" className="hx-btn hx-btn-hot">Open the sample plant — no sign-up</Link></div>
       </section>
 
       <section className="hx-sec">
@@ -175,10 +179,10 @@ export function HomeV2() {
       <section className="hx-final">
         <FlowField className="hx-flow" density={0.9} speed={0.8} />
         <div className="hx-final-in" data-reveal="children">
-          <h2>Check a shop floor now.</h2>
+          <h2>Turn your plan into a twin now.</h2>
           <p>Then put sensors where the model says the heat is, and prove the fix on site in four weeks.</p>
           <div className="hx-ctas">
-            <Link href="/app" className="hx-btn hx-btn-hot">Run a free heat check →</Link>
+            <Link href="/app" className="hx-btn hx-btn-hot">Build my plant twin →</Link>
             <Link href="/method" className="hx-btn hx-btn-ghost">How the site pilot works</Link>
           </div>
         </div>

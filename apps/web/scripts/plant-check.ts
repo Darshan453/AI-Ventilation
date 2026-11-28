@@ -9,6 +9,7 @@ import { ThermalSolver, AIR, SPACE } from "../src/lib/thermal/solver";
 import { WEATHER_DAYS } from "../src/lib/thermal/weather";
 
 const minutes = Number(process.argv[2] ?? 30);
+const DTS = Number(process.argv[3] ?? 10);
 const ex = JSON.parse(readFileSync("public/samples/ground-floor.json", "utf8")) as Extraction;
 const DAY = WEATHER_DAYS[0];
 const t0 = Date.now();
@@ -38,8 +39,8 @@ function run(applied: boolean) {
   fanIds.forEach((id, i) => { const f = spec.fans.find((x) => x.id === id)!; s.fanSpeed[i] = f.proposed ? (applied ? 1 : 0) : 1; });
   const irr = spec.sensors.map((x) => (x.role === "outdoor" ? 0 : irradianceAt(spec, x.x, x.y, x.z, applied)));
   const ts = Date.now();
-  const steps = (minutes * 60) / 10;
-  for (let n = 0; n < steps; n++) s.step(10);
+  const steps = (minutes * 60) / DTS;
+  for (let n = 0; n < steps; n++) s.step(DTS);
   const ms = Date.now() - ts;
   const snap = s.snapshot();
   const { WB } = sampleSensors(spec, s, irr, spec.climate.wGkg);

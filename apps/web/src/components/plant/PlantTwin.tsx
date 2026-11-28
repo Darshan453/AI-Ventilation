@@ -10,12 +10,16 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFrame, type ThreeEvent } from "@react-three/fiber";
+import { animate, stagger } from "animejs";
+import { AirflowFX, type AirLayers } from "./AirflowFX";
 import { PlantView } from "@/components/studio/PlantView";
 import { UploadPlan, type BuildArgs } from "@/components/studio/UploadPlan";
 import { DAY } from "@/components/studio/factories";
 import { FieldLayers, LEGEND_STOPS, EXCESS_MAX, EXCESS_MIN, excessColor, type LayerState } from "@/components/thermal/FieldLayers";
 import { Marker, type SceneMarker } from "@/components/thermal/ThermalScene";
 import { buildPlantSpec, roomHeat, type PlantSpec, type Rec } from "@/lib/thermal/fromPlant";
+import type { Fan } from "@/lib/thermal/types";
 import { toPlantInput, type EqLabel, type Extraction } from "@/lib/thermal/fromExtraction";
 import { defaultScenarios } from "@/lib/thermal/pilot";
 import { buildDomain } from "@/lib/thermal/run";
@@ -23,7 +27,6 @@ import { useLiveSim } from "@/lib/thermal/useLiveSim";
 import { schedule, SCHEDULE_COLORS, type Schedule, type WorkLoad } from "@/lib/thermal/workrest";
 import { useProjectStore } from "@/lib/store";
 import { useSensingPolling } from "@/lib/sensing";
-import { API_BASE } from "@/lib/api";
 
 const SensingPanel = dynamic(() => import("@/components/SensingPanel"), { ssr: false });
 
@@ -52,6 +55,13 @@ export default function PlantTwin() {
       setStage("check");
     } catch (e) { setLoadErr(e instanceof Error ? e.message : String(e)); }
   };
+
+  useEffect(() => {
+    if (stage !== "start" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const a = animate(".pt-cards .st-card", { opacity: [0, 1], translateY: [30, 0], scale: [0.97, 1], duration: 700, ease: "out(4)", delay: stagger(110, { start: 120 }) });
+    const b2 = animate(".pt-how li", { opacity: [0, 1], translateX: [-14, 0], duration: 500, ease: "out(3)", delay: stagger(70, { start: 420 }) });
+    return () => { a.revert(); b2.revert(); };
+  }, [stage]);
 
   if (stage === "twin" && build) return <Twin key={build.ex.drawing.length + build.widthM} b={build} onPlan={() => setStage("check")} onRestart={() => { setBuild(null); setInitial(null); setStage("start"); }} />;
 
@@ -99,11 +109,18 @@ export default function PlantTwin() {
   );
 }
 
-function Steps({ at }: { at: number }) {
+function Steps({ at, onPick, enabled }: { at: number; onPick?: (i: number) => void; enabled?: boolean[] }) {
   const labels = ["Plan", "3D twin", "Airflow & heat", "Fixes", "Report"];
   return (
-    <ol className="st-steps">
-      {labels.map((l, i) => <li key={l} className={i < at ? "done" : i === at ? "on" : ""}><span>{i + 1}</span>{l}</li>)}
+    <ol className="st-steps pt-steps">
+      {labels.map((l, i) => {
+        const can = !!onPick && (enabled?.[i] ?? true) && i !== at;
+        return (
+          <li key={l} className={`${i < at ? "done" : i === at ? "on" : ""}${can ? " can" : ""}`}>
+            {onPick ? <button disabled={!can} onClick={() => onPick(i)}><span>{i + 1}</span>{l}</button> : <><span>{i + 1}</span>{l}</>}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -153,17 +170,18 @@ function Num({ v, d = 1, suffix = "" }: { v: number | undefined; d?: number; suf
 
 // ------------------------------------------------------------------ 3D objects for recommendations
 
-function RoofFan({ x, z, size, y, state }: { x: number; z: number; size: number; y: number; state: "proposed" | "on" | "off" }) {
+function RoofFan({ x, z, size, y, state, user = false, selected = false, onPick }: { x: number; z: number; size: number; y: number; state: "proposed" | "on" | "off"; user?: boolean; selected?: boolean; onPick?: () => void }) {
   const ring = useRef<import("three").Mesh>(null);
   const blade = useRef<import("three").Group>(null);
   const r = Math.max(0.6, size * 0.45);
-  const col = state === "on" ? "#38d3e2" : state === "proposed" ? "#ffb347" : "#8a96a3";
+  const col = selected ? "#ffffff" : user ? "#b18cff" : state === "on" ? "#38d3e2" : state === "proposed" ? "#ffb347" : "#8a96a3";
   useFrameSafe((t, dt) => {
     if (ring.current) { const k = 1 + 0.18 * Math.sin(t * 4); ring.current.scale.set(k, k, 1); }
     if (blade.current && state === "on") blade.current.rotation.y += dt * 9;
   });
   return (
-    <group position={[x, 0, z]}>
+    <group position={[x, 0, z]} onClick={onPick ? (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(); } : undefined}
+      onPointerOver={onPick ? () => { document.body.style.cursor = "pointer"; } : undefined} onPointerOut={onPick ? () => { document.body.style.cursor = ""; } : undefined}>
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.07, 0]} renderOrder={6}>
         <ringGeometry args={[r * 1.1, r * 1.45, 40]} />
         <meshBasicMaterial color={col} transparent opacity={0.9} depthWrite={false} toneMapped={false} />
@@ -218,7 +236,6 @@ function Louvre({ cells, NX, NY, ox, oz, open }: { cells: number[]; NX: number; 
 }
 
 // useFrame only exists inside <Canvas>; these objects are always rendered as Canvas children.
-import { useFrame } from "@react-three/fiber";
 function useFrameSafe(fn: (t: number, dt: number) => void) {
   useFrame(({ clock }, dt) => fn(clock.elapsedTime, dt));
 }
@@ -287,7 +304,21 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
   const [view, setView] = useState<{ kind: "iso" | "top" | "exterior"; key: number }>({ kind: "exterior", key: 0 });
   const [goal, setGoal] = useState<{ pos: P3; target: P3; key: number } | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
-  const [layers, setLayers] = useState<LayerState>({ slice: "worker", source: "model", particles: true, hotspots: false, zSlice: spec.W / 2 });
+  const [layers, setLayers] = useState<LayerState>({ slice: "worker", source: "model", particles: false, hotspots: false, zSlice: Math.round(spec.W / 2) });
+  const [air, setAir] = useState<AirLayers>({ trails: true, streamlines: true, arrows: false, colorBy: "speed" });
+  const [fixTab, setFixTab] = useState<"advisor" | "design">("advisor");
+  const [userFans, setUserFans] = useState<Fan[]>([]);
+  const [selFan, setSelFan] = useState<string | null>(null);
+  const [fanFlow, setFanFlow] = useState(4);
+  const [econ, setEcon] = useState<Econ>({ tariff: 8, wage: 300, hours: 16, days: 300 });
+  const toast = useToasts();
+  // anime.js: panel content staggers in whenever the step or the fixes tab changes
+  useEffect(() => {
+    const els = document.querySelectorAll(".pt-panel > *");
+    if (!els.length || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const an = animate(els, { opacity: [0, 1], translateY: [16, 0], duration: 520, ease: "out(3)", delay: stagger(45) });
+    return () => { an.revert(); };
+  }, [mode, fixTab]);
   const [chosen, setChosen] = useState<Record<string, boolean>>(() => Object.fromEntries(recs.map((r) => [r.id, true])));
   const [applied, setApplied] = useState(false);
   const [showBefore, setShowBefore] = useState(false);
@@ -332,32 +363,100 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
   const goMode = (md: Mode) => {
     setMode(md);
     setFocus(null);
+    setLabels(md === "building");
     if (md === "building") setView({ kind: "exterior", key: Date.now() });
     else setView({ kind: "iso", key: Date.now() });
   };
 
   const setHour = (h: number) => { sim.setHour(h); setSettleFrom(simS); };
+  const wasSettled = useRef(true);
+  useEffect(() => {
+    if (settled && !wasSettled.current && settleFrom > 0) toast("Settled — the numbers now reflect the change");
+    wasSettled.current = settled;
+  }, [settled, settleFrom, toast]);
 
   // markers: worker heat stress at each workstation
   const markers: SceneMarker[] = useMemo(() => {
     if (!m || mode === "building") return [];
     return workers.map((w, i) => ({
       id: `w${i}`, x: w.x, z: w.z, color: m.sched[i].color, title: w.label.length > 22 ? w.label.slice(0, 21) + "…" : w.label,
-      value: `${m.wbgt[i].toFixed(1)}°C`, note: m.sched[i].short, pulse: m.sched[i].level >= 4, scale: Math.max(1.4, span / 40), lift: (i % 3) * 1.4,
+      value: `${m.wbgt[i].toFixed(1)}°C`, note: m.sched[i].short, pulse: m.sched[i].level >= 4, scale: Math.max(1.6, span / 26), lift: (i % 3) * 1.6,
     }));
   }, [m, workers, mode, span]);
 
   const hotRooms = m ? [...m.rooms].filter((r) => r.cells > 0).sort((a, c) => c.excess - a.excess) : [];
   const unsafe = m ? m.sched.filter((s) => s.level >= 3).length : 0;
   const stepAt = report ? 4 : mode === "building" ? 1 : mode === "airflow" ? 2 : 3;
+  // the plant as simulated right now: the advisor's spec plus any fans placed by hand
+  const liveSpec = useMemo<PlantSpec>(() => ({ ...spec, fans: [...spec.fans, ...userFans] }), [spec, userFans]);
+  const pushFans = (next: Fan[], speeds: Record<string, number>) => {
+    setUserFans(next);
+    sim.updateSpec({ ...spec, fans: [...spec.fans, ...next] }, speeds);
+    setSettleFrom(simS);
+  };
+  const NXg = spec.L, NYg = spec.H, NZg = spec.W;
+  const roofAir = (i: number, k: number) => i >= 0 && k >= 0 && i < NXg && k < NZg && spec.grid!.cellType[i + NXg * (NYg - 1 + NYg * k)] === 0;
+  const fanAt = (wx: number, wz: number, flow: number, id: string, label: string): Fan | null => {
+    const side = Math.max(1, Math.ceil(Math.sqrt(Math.ceil(flow / 2.5))));
+    const gx = Math.floor(wx - ox) - Math.floor(side / 2), gz = Math.floor(wz - oz) - Math.floor(side / 2);
+    for (let q = 0; q < side; q++) for (let r = 0; r < side; r++) if (!roofAir(gx + q, gz + r)) return null;
+    return { id, label, kind: "exhaust", mount: "roof", side: "roof", a0: gx, a1: gx + side, b0: gz, b1: gz + side, flow, kw: Math.round((0.13 * flow + 0.1) * 100) / 100, retrofit: true };
+  };
+  const placeOrMove = (wx: number, wz: number) => {
+    if (selFan) {
+      const f = userFans.find((x) => x.id === selFan);
+      if (!f) return;
+      const moved = fanAt(wx, wz, f.flow, f.id, f.label);
+      if (!moved) { toast("That spot is not under the roof — pick a point inside a room.", "warn"); return; }
+      pushFans(userFans.map((x) => (x.id === f.id ? moved : x)), { [f.id]: 1 });
+      toast(`${f.label} moved — the air is re-settling`);
+      return;
+    }
+    const n = userFans.length ? Math.max(...userFans.map((f) => Number(f.id.split("-")[1]) || 0)) + 1 : 1;
+    const f = fanAt(wx, wz, fanFlow, `user-${n}`, `Your extract fan ${n}`);
+    if (!f) { toast("That spot is not under the roof — pick a point inside a room.", "warn"); return; }
+    pushFans([...userFans, f], { [f.id]: 1 });
+    setSelFan(f.id);
+    toast(`${f.label} placed · ${fanFlow} m³/s — watch the air move to it`);
+  };
+  const resizeSel = (flow: number) => {
+    setFanFlow(flow);
+    const f = userFans.find((x) => x.id === selFan);
+    if (!f) return;
+    const next = fanAt(ox + (f.a0 + f.a1) / 2, oz + (f.b0 + f.b1) / 2, flow, f.id, f.label);
+    if (next) pushFans(userFans.map((x) => (x.id === f.id ? next : x)), { [f.id]: 1 });
+  };
+  const deleteSel = () => {
+    const f = userFans.find((x) => x.id === selFan);
+    if (!f) return;
+    pushFans(userFans.filter((x) => x.id !== f.id), {});
+    setSelFan(null);
+    toast(`${f.label} removed`);
+  };
+  const ghost = useRef<import("three").Group>(null);
+
   const fanState = (id: string): "proposed" | "on" | "off" => ((sim.controls.speeds[id] ?? 0) > 0.05 ? "on" : applied ? "off" : "proposed");
-  const recCost = recs.filter((r) => chosen[r.id]).reduce((a, r) => [a[0] + r.costK[0], a[1] + r.costK[1]], [0, 0]);
+  const recCost = recs.filter((r) => chosen[r.id]).reduce<[number, number]>((a, r) => [a[0] + r.costK[0], a[1] + r.costK[1]], [0, 0]);
+  const changed = (applied && !showBefore) || userFans.length > 0;
+  const capexK: [number, number] = [(applied ? recCost[0] : 0) + userFans.length * 45, (applied ? recCost[1] : 0) + userFans.length * 80];
+  const econOut = before && m && changed ? economics(before, m, workers, capexK, econ) : null;
 
   // sensing pilot overlay (report step)
   const sensingOpen = useProjectStore((s) => s.sensingPanel);
   const setSensingOpen = useProjectStore((s) => s.setSensingPanel);
   useSensingPolling(sensingOpen);
   useEffect(() => () => setSensingOpen(false), [setSensingOpen]);
+
+  // integrated graphics share power with the CPU: the 3D view then slows the simulation a lot
+  const [igpu, setIgpu] = useState(false);
+  useEffect(() => {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+      const name = ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+      setIgpu(/Intel|UHD|Iris|SwiftShader|llvmpipe|Basic Render/i.test(name));
+    } catch { /* no WebGL info */ }
+  }, []);
 
   const area = spec.plant.rooms.reduce((a, r) => a + r.area, 0);
   const nEq = geo.equipment.filter((e) => eqLab(e.id).real && !b.excluded.includes(e.room)).length;
@@ -368,10 +467,11 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
         <PlantView geo={geo} mpp={mpp} ceiling={b.ceiling} roomName={roomName} roomKind={roomKind} eq={eqLab} excluded={b.excluded}
           selected={focus ? [focus] : []} onSelect={(id) => setFocus(focus === id ? null : id)}
           walls={mode === "building" ? "full" : "cutaway"} roof={mode === "building" && roof} bare muted={mode !== "building"}
-          view={view} goal={goal} showLabels={labels} showPeople={mode === "building"}>
+          view={view} goal={goal} showLabels={labels} showPeople={mode === "building"} lite={mode !== "building"}>
           {mode !== "building" && sim.live && (
             <group position={[ox, 0, oz]}>
               <FieldLayers spec={spec} live={sim.live} minute={0} layers={layers} hotspotExcess={2} solid={domain.solid} cellType={domain.cellType} />
+              <AirflowFX spec={liveSpec} snap={snap} cellType={domain.cellType!} tOut={row?.tOut ?? 30} layers={air} />
             </group>
           )}
           {mode !== "building" && markers.map((mk) => <Marker key={mk.id} m={mk} />)}
@@ -380,6 +480,31 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
             if (rec && !chosen[rec.id]) return null;
             return <RoofFan key={f.id} x={ox + (f.a0 + f.a1) / 2} z={oz + (f.b0 + f.b1) / 2} size={f.a1 - f.a0} y={b.ceiling} state={fanState(f.id)} />;
           })}
+          {mode === "recs" && userFans.map((f) => (
+            <RoofFan key={f.id} x={ox + (f.a0 + f.a1) / 2} z={oz + (f.b0 + f.b1) / 2} size={f.a1 - f.a0} y={b.ceiling} state="on" user selected={selFan === f.id}
+              onPick={() => { setFixTab("design"); setSelFan(selFan === f.id ? null : f.id); }} />
+          ))}
+          {mode === "recs" && fixTab === "design" && (
+            <>
+              <mesh position={[ox + spec.L / 2, 0.09, oz + spec.W / 2]} rotation={[-Math.PI / 2, 0, 0]}
+                onClick={(e: ThreeEvent<MouseEvent>) => { if (e.delta > 6) return; e.stopPropagation(); placeOrMove(e.point.x, e.point.z); }}
+                onPointerMove={(e: ThreeEvent<PointerEvent>) => { if (ghost.current) { ghost.current.visible = true; ghost.current.position.set(e.point.x, 0, e.point.z); } }}
+                onPointerOut={() => { if (ghost.current) ghost.current.visible = false; }}>
+                <planeGeometry args={[spec.L, spec.W]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+              </mesh>
+              <group ref={ghost} visible={false}>
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.12, 0]}>
+                  <ringGeometry args={[0.9, 1.25, 36]} />
+                  <meshBasicMaterial color="#b18cff" transparent opacity={0.9} depthWrite={false} toneMapped={false} />
+                </mesh>
+                <mesh position={[0, b.ceiling / 2, 0]}>
+                  <cylinderGeometry args={[0.05, 0.05, b.ceiling, 6]} />
+                  <meshBasicMaterial color="#b18cff" transparent opacity={0.6} toneMapped={false} />
+                </mesh>
+              </group>
+            </>
+          )}
           {mode === "recs" && spec.openings.filter((o) => spec.plant.proposedOpenings.includes(o.id)).map((o) => {
             const rec = recs.find((r) => r.openings.includes(o.id));
             if (rec && !chosen[rec.id]) return null;
@@ -390,16 +515,15 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
 
       <header className="st-top">
         <button className="st-brand" onClick={onRestart}><i />VentTwin</button>
-        <Steps at={stepAt} />
+        <Steps at={stepAt} enabled={[true, true, true, firstReady, firstReady && !!m]} onPick={(i) => {
+          if (i === 0) { onPlan(); return; }
+          setReport(i === 4);
+          if (i === 1) goMode("building");
+          if (i === 2) goMode("airflow");
+          if (i === 3) { if (m && !before) setBefore(m); goMode("recs"); }
+        }} />
         <button className="st-eng" onClick={onPlan}>← Edit the plan</button>
       </header>
-
-      <nav className="pt-modes" aria-label="View">
-        <button className={mode === "building" ? "on" : ""} onClick={() => goMode("building")}><span>2</span>3D twin</button>
-        <button className={mode === "airflow" ? "on" : ""} onClick={() => goMode("airflow")}><span>3</span>Airflow &amp; heat</button>
-        <button className={mode === "recs" ? "on" : ""} onClick={() => { if (m && !before) setBefore(m); goMode("recs"); }} disabled={!firstReady}><span>4</span>Fixes</button>
-        <button onClick={() => setReport(true)} disabled={!firstReady || !m}><span>5</span>Report</button>
-      </nav>
 
       <div className="pt-views">
         {mode === "building" && <button onClick={() => setView({ kind: "exterior", key: Date.now() })}>Outside</button>}
@@ -411,7 +535,7 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
 
       {mode !== "building" && (
         <div className="st-legend pt-legend">
-          <span>{layers.slice === "ceiling" ? "Air under the roof" : "Air at 1.5 m"} vs outdoor</span>
+          <span>{layers.slice === "ceiling" ? "Air under the roof" : layers.slice === "vertical" ? "Section through the plant" : layers.slice === "off" ? "Heat map off ·" : "Air at 1.5 m"} vs outdoor</span>
           <div className="st-legend-bar" style={{ background: `linear-gradient(90deg, ${LEGEND_STOPS.map((v) => { const [r, g, bl] = excessColor(v); return `rgb(${r},${g},${bl}) ${((v - EXCESS_MIN) / (EXCESS_MAX - EXCESS_MIN)) * 100}%`; }).join(",")})` }} />
           <div className="st-legend-ticks"><span>cooler</span><span>same</span><span>+4 °C</span><span>+11 °C</span></div>
           <div className="st-legend-key">{SCHEDULE_COLORS.map((c, i) => <i key={c} style={{ background: c }} title={["continuous", "45/15", "30/30", "15/45", "stop"][i]} />)}<span>workstation: safe → stop work</span></div>
@@ -426,6 +550,13 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
             <b>Simulating heat &amp; airflow across the whole plant</b>
             <span>{spec.L}×{spec.W}×{spec.H} m grid · {hh(sim.controls.hour)}, {DAY.label.replace("Coimbatore · ", "")} · {Math.min(30, simS / 60).toFixed(0)} of 30 simulated minutes{sim.stats ? ` · ${sim.stats.simMinPerSec.toFixed(1)}× real time` : ""}</span>
             <div className="st-bar"><i style={{ width: `${Math.min(100, (simS / SETTLE_S) * 100)}%` }} /></div>
+            {simS > 120 && (sim.stats?.simMinPerSec ?? 1) < 0.6 && (
+              <em className="pt-gpu">
+                The simulation is running slowly on this computer.{" "}
+                {igpu ? "Your browser is drawing on integrated graphics: set it to the high-performance GPU (Windows: Settings → Display → Graphics → your browser → High performance) and reload. " : ""}
+                On a laptop, plug in the charger and close other heavy apps — battery saving throttles the processor.
+              </em>
+            )}
           </div>
         </div>
       )}
@@ -475,12 +606,7 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
               <RoomBars rooms={hotRooms} onPick={(id) => setFocus(id)} focus={focus} />
               <p className="pt-h">Workstations</p>
               <WorkerList workers={workers} m={m} onFly={(w) => flyTo(w.x, w.z, 10)} />
-              <div className="pt-layers">
-                <button className={layers.slice === "worker" ? "on" : ""} onClick={() => setLayers({ ...layers, slice: "worker" })}>Heat at 1.5 m</button>
-                <button className={layers.slice === "ceiling" ? "on" : ""} onClick={() => setLayers({ ...layers, slice: "ceiling" })}>Under the roof</button>
-                <button className={layers.particles ? "on" : ""} onClick={() => setLayers({ ...layers, particles: !layers.particles })}>Moving air</button>
-                <button className={layers.hotspots ? "on" : ""} onClick={() => setLayers({ ...layers, hotspots: !layers.hotspots })}>Hotspots</button>
-              </div>
+              <LayerControls layers={layers} setLayers={setLayers} air={air} setAir={setAir} maxZ={spec.W - 1} />
               <label className="st-slider">
                 <span>Time of day <b>{hh(sim.controls.hour)}</b> · real weather, {DAY.label.replace("Coimbatore · ", "Coimbatore, ")}{!settled && <em> · updating…</em>}</span>
                 <input type="range" min={6} max={18} step={1} value={sim.controls.hour} onChange={(e) => setHour(Number(e.target.value))} />
@@ -498,6 +624,39 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
       {mode === "recs" && m && (
         <aside className="st-panel pt-panel">
           <p className="st-eyebrow">Fixes · {recs.length} recommendation{recs.length === 1 ? "" : "s"} · {hh(sim.controls.hour)}</p>
+          <div className="st-toggle pt-tabs" role="tablist" aria-label="Fixes">
+            <button className={fixTab === "advisor" ? "on" : ""} onClick={() => { setFixTab("advisor"); setSelFan(null); }}>Advisor&apos;s fixes</button>
+            <button className={fixTab === "design" ? "on" : ""} onClick={() => setFixTab("design")}>Design your own{userFans.length ? ` · ${userFans.length}` : ""}</button>
+          </div>
+          {fixTab === "design" && (
+            <div className="pt-design">
+              <h2 className="st-verdict">{selFan ? "Click a new spot to move it." : "Click anywhere in the plant to place a roof extract fan."}</h2>
+              <p className="st-fine">Each fan pulls air up and out through the roof at its rated flow; the whole plant re-solves live. Drag to orbit as usual — a click (not a drag) places the fan.</p>
+              <div className="pt-sizes" role="group" aria-label="Fan size">
+                {[2, 4, 6, 8].map((q) => <button key={q} className={fanFlow === q ? "on" : ""} onClick={() => resizeSel(q)}>{q} m³/s<small>{Math.round(q * 3600).toLocaleString("en-IN")} m³/h</small></button>)}
+              </div>
+              <ul className="pt-userfans">
+                {userFans.map((f) => (
+                  <li key={f.id}><button className={selFan === f.id ? "on" : ""} onClick={() => { setSelFan(selFan === f.id ? null : f.id); flyTo(ox + (f.a0 + f.a1) / 2, oz + (f.b0 + f.b1) / 2, 14); }}>
+                    <i />{f.label}<small>{f.flow} m³/s · {f.kw} kW</small></button></li>
+                ))}
+                {!userFans.length && <li className="pt-empty">No fans placed yet.</li>}
+              </ul>
+              {selFan && <div className="st-actions"><button className="st-ghost" onClick={() => setSelFan(null)}>Done</button><button className="st-ghost pt-danger" onClick={deleteSel}>Delete fan</button></div>}
+              {userFans.length > 0 && before && (
+                <>
+                  <div className="st-compare">
+                    <Compare label="Safe working time" unit="%" d={0} a={(100 * before.productive) / Math.max(1, before.capacity)} b={(100 * m.productive) / Math.max(1, m.capacity)} higher />
+                    <Compare label="Hottest workstation WBGT" unit="°C" a={before.hottest} b={m.hottest} />
+                    <Compare label="Floor ≥ 2 °C over outdoor" unit="%" d={0} a={before.hotFloor} b={m.hotFloor} />
+                    <Compare label="Fan power" unit=" kW" d={1} a={before.kw} b={m.kw} neutral />
+                  </div>
+                  <p className="st-settle">{settled ? "Settled — 30 simulated minutes since the last change." : `Air is settling… ${((simS - settleFrom) / 60).toFixed(0)} of 30 simulated minutes`}</p>
+                </>
+              )}
+            </div>
+          )}
+          {fixTab === "advisor" && <>
           <h2 className="st-verdict">{applied ? (showBefore ? "Showing the plant as it is today." : "With the fixes — watch the heat drain out.") : "VentTwin proposes:"}</h2>
           {recs.length === 0 && <p className="st-fine">No room carries enough machine heat for a targeted fix. Ventilation is driven by the doors and the roof.</p>}
           <div className="st-fixes">
@@ -513,7 +672,7 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
           </div>
           {!applied ? (
             <div className="st-actions">
-              <button className="st-primary" disabled={!recs.some((r) => chosen[r.id]) || !settled} onClick={() => { setBefore(m); setApplied(true); setShowBefore(false); applyRecs(true); }}>
+              <button className="st-primary" disabled={!recs.some((r) => chosen[r.id]) || !settled} onClick={() => { setBefore(m); setApplied(true); setShowBefore(false); applyRecs(true); toast("Fixes applied — fans spinning up, the air is re-settling"); }}>
                 {settled ? "Apply the fixes in the model" : "Waiting for the air to settle…"}
               </button>
             </div>
@@ -533,21 +692,28 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
               <p className="pt-h">Rooms — before → now</p>
               <RoomBars rooms={hotRooms} before={before} onPick={(id) => setFocus(id)} focus={focus} />
               <div className="st-actions">
-                <button className="st-primary" disabled={!settled || showBefore} onClick={() => setReport(true)}>See the report →</button>
                 <button className="st-ghost" onClick={() => { setApplied(false); setShowBefore(false); applyRecs(false); }}>Change the fixes</button>
               </div>
             </>
+          )}
+          </>}
+          {econOut && <EconomicsCard o={econOut} econ={econ} setEcon={setEcon} />}
+          {changed && (
+            <div className="st-actions">
+              <button className="st-primary" disabled={!settled} onClick={() => setReport(true)}>{settled ? "See the report →" : "Report — waiting for the air to settle…"}</button>
+            </div>
           )}
           <p className="st-fine">Selected fixes ≈ ₹{recCost[0].toLocaleString("en-IN")}k–{recCost[1].toLocaleString("en-IN")}k, indicative. Fans are sized to hold a ~4 °C rise against each room&apos;s heat load; a site survey confirms positions before anything is bought.</p>
         </aside>
       )}
 
       {report && m && (
-        <Report plantName={plantName} b={b} spec={spec} workers={workers} before={before} after={m} applied={applied && !showBefore}
-          recs={recs.filter((r) => chosen[r.id])} cost={recCost} hour={sim.controls.hour}
+        <Report plantName={plantName} b={b} spec={spec} workers={workers} before={before} after={m} applied={changed}
+          recs={applied ? recs.filter((r) => chosen[r.id]) : []} userFans={userFans} cost={capexK} hour={sim.controls.hour} econ={econOut}
           onClose={() => setReport(false)} onRestart={onRestart} onSensors={() => setSensingOpen(true)} />
       )}
       {sensingOpen && <SensingPanel />}
+      <ToastHost />
     </div>
   );
 }
@@ -605,9 +771,9 @@ function Compare({ label, a, b, unit, d = 1, higher = false, neutral = false }: 
 
 // ------------------------------------------------------------------ step 5: report
 
-function Report({ plantName, b, spec, workers, before, after, applied, recs, cost, hour, onClose, onRestart, onSensors }: {
+function Report({ plantName, b, spec, workers, before, after, applied, recs, userFans, cost, hour, econ, onClose, onRestart, onSensors }: {
   plantName: string; b: BuildArgs; spec: PlantSpec; workers: Worker[]; before: Metrics | null; after: Metrics; applied: boolean;
-  recs: Rec[]; cost: [number, number]; hour: number; onClose: () => void; onRestart: () => void; onSensors: () => void;
+  recs: Rec[]; userFans: Fan[]; cost: [number, number]; hour: number; econ: EconOut | null; onClose: () => void; onRestart: () => void; onSensors: () => void;
 }) {
   const base = before ?? after;
   const fixed = applied && before ? after : null;
@@ -616,7 +782,6 @@ function Report({ plantName, b, spec, workers, before, after, applied, recs, cos
   useEffect(() => {
     fetch("http://127.0.0.1:8020/api/health").then((r) => setSensingUp(r.ok)).catch(() => setSensingUp(false));
   }, []);
-  void API_BASE;
   return (
     <div className="st-report-wrap pt-report">
       <article className="st-report">
@@ -662,8 +827,18 @@ function Report({ plantName, b, spec, workers, before, after, applied, recs, cos
         </section>
         <section>
           <h2>Recommended fixes {fixed ? "(tested in the model)" : "(not yet applied)"}</h2>
-          <ul>{recs.map((r) => <li key={r.id}><b>{r.title}</b> — {r.why} <em>{r.cost}, indicative.</em></li>)}</ul>
-          {recs.length > 0 && <p><b>Total ≈ ₹{cost[0].toLocaleString("en-IN")}k–{cost[1].toLocaleString("en-IN")}k</b>, indicative, before a site survey.</p>}
+          <ul>
+            {recs.map((r) => <li key={r.id}><b>{r.title}</b> — {r.why} <em>{r.cost}, indicative.</em></li>)}
+            {userFans.map((f) => <li key={f.id}><b>{f.label}</b> — roof extract placed by hand, {f.flow} m³/s ({Math.round(f.flow * 3600).toLocaleString("en-IN")} m³/h), {f.kw} kW. <em>≈ ₹45k–80k installed, indicative.</em></li>)}
+          </ul>
+          {econ && (
+            <div className="pt-r-econ">
+              <div><b>₹{fmtL(econ.prodValue)}</b><span>a year of safe working time regained ({Math.round(econ.workerHoursYr).toLocaleString("en-IN")} worker-hours valued at ₹{econ.wage} of output each)</span></div>
+              <div><b>{econ.energyCost >= 0 ? "₹" + fmtL(econ.energyCost) : "−₹" + fmtL(-econ.energyCost)}</b><span>a year of fan electricity ({econ.dKw >= 0 ? "+" : ""}{econ.dKw.toFixed(1)} kW at ₹{econ.tariff}/kWh)</span></div>
+              <div><b>{econ.paybackMonths ? `${econ.paybackMonths.toFixed(1)} months` : "—"}</b><span>payback on ≈ ₹{Math.round((cost[0] + cost[1]) / 2)}k ({econ.ruleOk ? "no workstation got hotter ✓" : `${econ.hotter} workstation(s) got hotter ✗`})</span></div>
+            </div>
+          )}
+          {(recs.length > 0 || userFans.length > 0) && <p><b>Total ≈ ₹{cost[0].toLocaleString("en-IN")}k–{cost[1].toLocaleString("en-IN")}k</b>, indicative, before a site survey.</p>}
         </section>
         <section className="st-r-two">
           <div>
@@ -693,4 +868,111 @@ function Report({ plantName, b, spec, workers, before, after, applied, recs, cos
       </article>
     </div>
   );
+}
+
+// ------------------------------------------------------------------ energy & payback
+
+interface Econ { tariff: number; wage: number; hours: number; days: number }
+interface EconOut extends Econ {
+  gainedMin: number; workerHoursYr: number; prodValue: number; dKw: number; energyCost: number; net: number;
+  capexMid: number; paybackMonths: number | null; ruleOk: boolean; hotter: number;
+}
+
+/** Fan energy (₹/yr) vs the value of safe working time regained (₹/yr), payback on the indicative capex.
+ *  The result only counts if no workstation got hotter. */
+function economics(before: Metrics, now: Metrics, workers: Worker[], capexK: [number, number], e: Econ): EconOut {
+  const hoursYr = e.hours * e.days;
+  const gainedMin = now.productive - before.productive; // safe minutes per hour, summed over workstations
+  const workerHoursYr = Math.max(0, (gainedMin / 60) * hoursYr);
+  const prodValue = workerHoursYr * e.wage;
+  const dKw = now.kw - before.kw;
+  const energyCost = dKw * hoursYr * e.tariff;
+  const net = prodValue - energyCost;
+  const capexMid = ((capexK[0] + capexK[1]) / 2) * 1000;
+  const hotter = workers.filter((_, i) => now.wbgt[i] > before.wbgt[i] + 0.1).length;
+  return { ...e, gainedMin, workerHoursYr, prodValue, dKw, energyCost, net, capexMid, paybackMonths: net > 0 && capexMid > 0 ? capexMid / (net / 12) : null, ruleOk: hotter === 0, hotter };
+}
+const fmtL = (v: number) => (v >= 1e5 ? `${(v / 1e5).toFixed(v >= 1e6 ? 1 : 2)} lakh` : Math.round(v).toLocaleString("en-IN"));
+
+function EconomicsCard({ o, econ, setEcon }: { o: EconOut; econ: Econ; setEcon: (e: Econ) => void }) {
+  const field = (key: keyof Econ, label: string, step: number) => (
+    <label><span>{label}</span><input type="number" min={0} step={step} value={econ[key]} onChange={(ev) => setEcon({ ...econ, [key]: Math.max(0, Number(ev.target.value) || 0) })} /></label>
+  );
+  return (
+    <section className="pt-econ" aria-label="Energy and payback">
+      <p className="pt-h">Energy &amp; payback · indicative</p>
+      <div className="pt-econ-grid">
+        <div className="good"><b>₹<Num v={o.prodValue / 1e5} d={2} suffix=" L" /></b><span>a year of safe working time regained · {Math.round(o.workerHoursYr).toLocaleString("en-IN")} worker-hours</span></div>
+        <div className={o.energyCost > 0 ? "cost" : "good"}><b>{o.energyCost >= 0 ? "₹" : "−₹"}<Num v={Math.abs(o.energyCost) / 1e5} d={2} suffix=" L" /></b><span>a year of fan electricity · {o.dKw >= 0 ? "+" : ""}{o.dKw.toFixed(1)} kW</span></div>
+        <div className="pay"><b>{o.paybackMonths ? <><Num v={o.paybackMonths} d={1} /> mo</> : "—"}</b><span>payback on ≈ ₹{Math.round(o.capexMid / 1000).toLocaleString("en-IN")}k installed</span></div>
+      </div>
+      <p className="st-fine">Regained time is valued at what a productive worker-hour is worth to the plant (output, not wage — Indian manufacturing adds roughly ₹300–500 of value per worker-hour; set your own). Health benefits — fewer heat illnesses — are not counted.</p>
+      <p className={`pt-rule ${o.ruleOk ? "ok" : "bad"}`}>{o.ruleOk ? "✓ No workstation got hotter — the result counts." : `✗ ${o.hotter} workstation(s) got hotter — this layout does not count as an improvement.`}</p>
+      <div className="pt-econ-in">
+        {field("tariff", "₹ / kWh", 0.5)}{field("wage", "₹ value / worker-hour", 25)}{field("hours", "hours / day", 1)}{field("days", "days / year", 10)}
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ layer controls
+
+function LayerControls({ layers, setLayers, air, setAir, maxZ }: {
+  layers: LayerState; setLayers: (l: LayerState) => void; air: AirLayers; setAir: (a: AirLayers) => void; maxZ: number;
+}) {
+  return (
+    <div className="pt-lc">
+      <p className="pt-h">Heat</p>
+      <div className="pt-layers">
+        <button className={layers.slice === "worker" ? "on" : ""} onClick={() => setLayers({ ...layers, slice: "worker" })}>At 1.5 m</button>
+        <button className={layers.slice === "ceiling" ? "on" : ""} onClick={() => setLayers({ ...layers, slice: "ceiling" })}>Under the roof</button>
+        <button className={layers.slice === "vertical" ? "on" : ""} onClick={() => setLayers({ ...layers, slice: "vertical" })}>Section</button>
+        <button className={layers.slice === "off" ? "on" : ""} onClick={() => setLayers({ ...layers, slice: "off" })}>Off</button>
+        <button className={layers.hotspots ? "on" : ""} onClick={() => setLayers({ ...layers, hotspots: !layers.hotspots })}>Hotspots</button>
+      </div>
+      {layers.slice === "vertical" && (
+        <label className="st-slider"><span>Section position <b>{Math.round(layers.zSlice)} m</b> from the top of the plan</span>
+          <input type="range" min={1} max={maxZ} step={1} value={Math.round(layers.zSlice)} onChange={(e) => setLayers({ ...layers, zSlice: Number(e.target.value) + 0.5 })} />
+        </label>
+      )}
+      <p className="pt-h">Air</p>
+      <div className="pt-layers">
+        <button className={air.trails ? "on" : ""} onClick={() => setAir({ ...air, trails: !air.trails })}>Smoke trails</button>
+        <button className={air.streamlines ? "on" : ""} onClick={() => setAir({ ...air, streamlines: !air.streamlines })}>Streamlines</button>
+        <button className={air.arrows ? "on" : ""} onClick={() => setAir({ ...air, arrows: !air.arrows })}>Arrows</button>
+        <button className={air.colorBy === "heat" ? "on" : ""} onClick={() => setAir({ ...air, colorBy: air.colorBy === "speed" ? "heat" : "speed" })}>Colour: {air.colorBy === "speed" ? "speed" : "heat"}</button>
+      </div>
+      <p className="pt-key"><i className="in" />air coming in <i className="out" />air leaving / into fans · dashes flow with the air, faster where it is faster</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ toasts (anime.js)
+
+type ToastMsg = { id: number; text: string; tone: "ok" | "warn" };
+let toastSeq = 0;
+const toastListeners = new Set<(t: ToastMsg) => void>();
+function useToasts() {
+  return useCallback((text: string, tone: "ok" | "warn" = "ok") => { const t = { id: ++toastSeq, text, tone }; toastListeners.forEach((l) => l(t)); }, []);
+}
+function ToastHost() {
+  const [items, setItems] = useState<ToastMsg[]>([]);
+  useEffect(() => {
+    const on = (t: ToastMsg) => {
+      setItems((x) => [...x.slice(-2), t]);
+      setTimeout(() => {
+        const el = document.getElementById(`toast-${t.id}`);
+        const done = () => setItems((x) => x.filter((y) => y.id !== t.id));
+        if (el) animate(el, { opacity: [1, 0], translateY: [0, 12], duration: 380, ease: "in(2)", onComplete: done }); else done();
+      }, 3400);
+    };
+    toastListeners.add(on);
+    return () => { toastListeners.delete(on); };
+  }, []);
+  useEffect(() => {
+    const last = items[items.length - 1];
+    const el = last && document.getElementById(`toast-${last.id}`);
+    if (el && !el.dataset.in) { el.dataset.in = "1"; animate(el, { opacity: [0, 1], translateY: [18, 0], scale: [0.96, 1], duration: 520, ease: "outBack(1.6)" }); }
+  }, [items]);
+  return <div className="pt-toasts" aria-live="polite">{items.map((t) => <div key={t.id} id={`toast-${t.id}`} className={`pt-toast ${t.tone}`}>{t.text}</div>)}</div>;
 }

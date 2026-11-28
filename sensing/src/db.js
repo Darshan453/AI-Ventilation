@@ -114,15 +114,17 @@ export async function loadReadings(fromDay, toDay = 9999) {
 export async function latestReadings() {
   const r = await db.query(
     `SELECT DISTINCT ON (node_id) node_id, temp_c, rh, sim_day, sim_min
-       FROM readings ORDER BY node_id, sim_day DESC, sim_min DESC`,
+       FROM readings
+      WHERE sim_day >= (SELECT max(sim_day) FROM readings) - 1
+      ORDER BY node_id, sim_day DESC, sim_min DESC`,
   );
   return r.rows;
 }
 
-export async function loadFanSamples(fromDay) {
+export async function loadFanSamples(fromDay, toDay = 9999) {
   const r = await db.query(
-    "SELECT sim_day, sim_min, on_state, kw, mean_v, usable_points FROM fan_samples WHERE sim_day >= $1 ORDER BY sim_day, sim_min",
-    [fromDay],
+    "SELECT sim_day, sim_min, on_state, kw, mean_v, usable_points FROM fan_samples WHERE sim_day >= $1 AND sim_day < $2 ORDER BY sim_day, sim_min",
+    [fromDay, toDay],
   );
   return r.rows;
 }

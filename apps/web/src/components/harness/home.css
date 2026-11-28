@@ -39,7 +39,7 @@
 .hx-stats small { font-size: 12.5px; color: var(--hx-faint); }
 .hx-note { margin: 26px 0 0; max-width: 760px; font-size: 18px; color: var(--hx-muted); line-height: 1.55; }
 
-.hx-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-top: 44px; }
+.hx-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 44px; }
 .hx-steps article { display: grid; gap: 10px; align-content: start; }
 .hx-tilt { height: clamp(190px, 17vw, 250px) !important; margin-bottom: 8px; }
 .hx-tilt img { filter: saturate(1.05); }
@@ -113,3 +113,14 @@
   .hx-live { display: none; }
 }
 .l-head { position: relative; z-index: 10; }
+
+/* step rail (Anime.js draws it on scroll) */
+.hx-rail { position: relative; height: 64px; margin: 40px 0 -8px; }
+.hx-rail-line { position: absolute; left: 12.5%; right: 12.5%; top: 18px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #3fd0e0, #ffb347 55%, #ff6a2b); transform-origin: left center; transform: scaleX(0); box-shadow: 0 0 14px rgba(255,138,61,.45); }
+.hx-rail.on .hx-rail-line { transform: scaleX(1); }
+.hx-rail-step { position: absolute; top: 0; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; }
+.hx-rail-dot { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font: 700 13px ui-monospace, Consolas, monospace; font-style: normal; color: #160a02; background: linear-gradient(135deg, #ffb347, #ff6a2b); box-shadow: 0 0 0 6px rgba(255,106,43,.12), 0 6px 20px rgba(255,106,43,.4); opacity: 0; }
+.hx-rail-label { font-size: 13px; letter-spacing: .04em; color: var(--hx-muted); white-space: nowrap; opacity: 0; }
+.hx-rail.on .hx-rail-dot, .hx-rail.on .hx-rail-label { opacity: 1; }
+@media (max-width: 900px) { .hx-rail { display: none; } }
+.hx-btn { will-change: transform; }

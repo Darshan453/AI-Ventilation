@@ -136,25 +136,28 @@ export function LandingSections() {
       <section className="l-hero">
         <div className="l-wrap l-hero-grid">
           <div>
-            <h1>See the air move before you move a machine.</h1>
+            <h1>See the heat and the air move before you buy a fan.</h1>
             <p className="l-lede">
-              VentTwin rebuilds an industrial plant from its floor plan into a walkable twin, then
-              solves the airflow inside it — wakes, still-air corners, doorways, and where the next
-              rack should stand.
+              VentTwin turns a factory floor plan into a 3D thermal twin, simulates heat and airflow
+              minute by minute, finds the hotspots, tests the retrofit — and counts an energy saving
+              only when the workers are not left hotter.
             </p>
 
             <div className="l-actions">
-              <Link href="/projects/prj_ddbc7ce812" className="l-btn l-btn-light">
-                Open the demo twin
+              <Link href="/app" className="l-btn l-btn-light">
+                Watch the live thermal twin
               </Link>
-              <Link href="/contact" className="l-btn l-btn-ghost">
-                Start a pilot
+              <Link href="/app" className="l-btn l-btn-ghost">
+                Simulate your plan
+              </Link>
+              <Link href="/method" className="l-btn l-btn-ghost">
+                Method & jury Q&A
               </Link>
             </div>
 
             <p className="l-proof">
               <i aria-hidden="true" />
-              BEC Chemicals demo plant · figures traced from the drawing, not estimated
+              Every figure is labelled measured or simulated · pilot bay is a representative layout
             </p>
 
             <dl className="l-nums">
@@ -350,7 +353,7 @@ export function LandingSections() {
                 <li>Flow advisor and placement search</li>
                 <li>Docs and the test suite</li>
               </ul>
-              <Link href="/projects/prj_ddbc7ce812" className="l-btn l-btn-ghost">
+              <Link href="/app" className="l-btn l-btn-ghost">
                 Open the demo
               </Link>
             </div>
@@ -424,7 +427,7 @@ export function LandingSections() {
         <div className="l-wrap l-close-in">
           <h2 id="close-title">Give your plant a calmer week.</h2>
           <div className="l-close-actions">
-            <Link href="/projects/prj_ddbc7ce812" className="l-btn l-btn-dark">
+            <Link href="/app" className="l-btn l-btn-dark">
               Open the twin
             </Link>
             <Link href="/contact" className="l-btn l-btn-outline-ink">

@@ -6,12 +6,10 @@ import { useState } from "react";
 import { Mark } from "./Mark";
 
 const NAV = [
-  { href: "/product", label: "Product" },
-  { href: "/docs", label: "Docs" },
-  { href: "/notes", label: "Notes" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/about", label: "About" },
-  { href: "/faq", label: "FAQ" },
+  { href: "/app", label: "Plant twin" },
+  { href: "/#how", label: "How it works" },
+  { href: "/evidence", label: "Evidence" },
+  { href: "/method", label: "For engineers" },
 ];
 
 export function HarnessHeader() {
@@ -39,11 +37,8 @@ export function HarnessHeader() {
           </nav>
 
           <div className="l-head-actions">
-            <Link href="/projects" className="l-btn l-btn-ghost l-btn-s">
-              Open app
-            </Link>
-            <Link href="/contact" className="l-btn l-btn-light l-btn-s">
-              Start a pilot
+            <Link href="/app" className="l-btn l-btn-light l-btn-s">
+              Run a heat check
             </Link>
             <button
               type="button"
@@ -64,8 +59,8 @@ export function HarnessHeader() {
                 {item.label}
               </Link>
             ))}
-            <Link href="/projects" onClick={() => setOpen(false)}>
-              Open app
+            <Link href="/app" onClick={() => setOpen(false)}>
+              Run a heat check
             </Link>
           </nav>
         )}

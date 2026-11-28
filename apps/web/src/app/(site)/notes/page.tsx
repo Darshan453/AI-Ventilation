@@ -61,7 +61,7 @@ export default function NotesPage() {
         <CtaBand
           title="See these effects in a real layout"
           body="The demo twin runs the same rules on a plant floor traced from its drawing."
-          actions={[{ href: "/projects/prj_ddbc7ce812", label: "Open the demo twin" }]}
+          actions={[{ href: "/app", label: "Open the plant twin" }]}
         />
       </div>
     </main>

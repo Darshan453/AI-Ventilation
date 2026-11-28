@@ -54,6 +54,11 @@ export function useLiveSim(spec: ShedSpec | null, initial: LiveControls, cfg: Sc
     worker.current?.postMessage({ type: "hour", hour });
     setControls((c) => ({ ...c, hour }));
   }, []);
+  /** Swap the spec (e.g. a fan placed by hand) without restarting: the solver keeps its field. */
+  const updateSpec = useCallback((next: ShedSpec, speeds: Record<string, number>) => {
+    worker.current?.postMessage({ type: "spec", spec: next, speeds });
+    setControls((c) => ({ ...c, speeds: { ...c.speeds, ...speeds } }));
+  }, []);
   const pause = useCallback((p: boolean) => {
     worker.current?.postMessage({ type: p ? "pause" : "resume" });
     setRunning(!p);
@@ -63,5 +68,5 @@ export function useLiveSim(spec: ShedSpec | null, initial: LiveControls, cfg: Sc
     ? { config: { ...cfg, retrofitMode: "on", shields: controls.shields }, rows: [frame.row], snapshots: [frame.snap], progress: 1, status: "running", source: "live" }
     : null;
 
-  return { live, stats, controls, running, setFan, setOpening, setShields, setHour, pause };
+  return { live, stats, controls, running, setFan, setOpening, setShields, setHour, pause, updateSpec };
 }
