@@ -46,7 +46,7 @@ const QA: [string, React.ReactNode][] = [
   ["How accurate is it?", <>Against WBGT measured in real foundries (Sharma et al. 2025; Jafari et al. 2020), our uncalibrated pilot bay on real Coimbatore weather lands inside the measured band at pouring and for the whole bay, ranks sections the same way, and runs 1.5–2.5 K hot at the furnace operator — see <Link href="/evidence">Data &amp; calibration</Link>. Those are other plants, so for Plant 4/5 it remains an assumption until site data tests it. On site we calibrate it: heat-source powers and opening coefficients are fitted to the first days of sensor data, and the error against held-out nodes is reported before any recommendation.</>],
   ["Where does your data come from if no sensors are installed?", <>Three labelled layers (see <Link href="/evidence">Data &amp; calibration</Link>): real hourly outdoor weather for Coimbatore from the ERA5 reanalysis (hot season 2024); published WBGT field studies from Indian steel and multi-sector workplaces as benchmarks; and a synthetic logger file used only to prove the calibration procedure — it recovers a hidden heat-load multiplier and is scored on a held-out node. No reading is presented as measured in a plant.</>],
   ["How did you get dimensions from a drawing with no scale?", <>From objects of known size. The docked trailers on the drawing are ~60 px long and a standard trailer is ~13.6 m, giving 0.225 m/px and 9 m structural bays — a 90 × 67.5 m building. One tape-measured bay on site replaces this estimate; everything rescales from it.</>],
-  ["The pilot shown isn't Plant 4/5. Why trust it?", <>You shouldn't trust the numbers yet — we label every one as simulated. What we're demonstrating is the method: survey → twin → hotspot rule → measures tested → energy saving counted only if thermal conditions don't worsen. Give us the Plant 4/5 layout and the same pipeline runs on it; upload any plan at <Link href="/simulate">/simulate</Link> to see that it is not hard-coded.</>],
+  ["The pilot shown isn't Plant 4/5. Why trust it?", <>You shouldn't trust the numbers yet — we label every one as simulated. What we're demonstrating is the method: survey → twin → hotspot rule → measures tested → energy saving counted only if thermal conditions don't worsen. Give us the Plant 4/5 layout and the same pipeline runs on it; upload any plan in the <Link href="/app">plant twin</Link> to see that it is not hard-coded.</>],
   ["Why not just add more fans?", <>Because in a hot-process bay the model shows extra air changes barely reach the work zone: hot air stratifies under the roof, and much of the load on operators is radiant. That's why the retrofit pairs fan control (energy) with radiant shields and targeted extract at the source (exposure). The live mode lets you test each measure separately.</>],
   ["How do you define a hotspot?", <>A location exceeding the threshold for at least 10% of occupied shift minutes, across more than one shift. We support a site-approved absolute threshold and a weather-normalised one (≥ 2 K above outdoor), because on a 37 °C day every point is above 35 °C and ventilation cannot cool below outdoor air.</>],
   ["Why WBGT and not just temperature?", <>Heat stress depends on humidity, radiant heat and air speed, not only air temperature. WBGT combines them and has accepted action limits by workload. The model estimates it from wet-bulb (Stull) and a 150 mm globe heat balance; on site a WBGT meter is the reference and calibrates our DIY globe nodes.</>],
@@ -78,8 +78,7 @@ export default function MethodPage() {
           title="How VentTwin finds the heat, tests the fix, and proves it"
           lede="Everything a technical jury will ask: what the model is, how it is checked, how the plant trial is measured, what it costs — and exactly which parts are running software versus simulated data."
         >
-          <Link href="/thermal" className="l-chip on">Live 3D thermal twin</Link>
-          <Link href="/simulate" className="l-chip">Simulate a plan</Link>
+          <Link href="/app" className="l-chip on">Open the plant twin</Link>
           <a href="#qa" className="l-chip">Jury Q&A</a>
         </PageHead>
 
@@ -150,7 +149,7 @@ export default function MethodPage() {
         <CtaBand
           title="See it run"
           body="Watch the guided tour on the pilot bay, then pick a room from your own plan and change fans, doors and shields while it runs."
-          actions={[{ href: "/thermal", label: "Open the live twin" }, { href: "/simulate", label: "Simulate your plan", variant: "ghost" }]}
+          actions={[{ href: "/app", label: "Open the plant twin" }, { href: "/evidence", label: "Data & calibration", variant: "ghost" }]}
         />
       </div>
     </main>

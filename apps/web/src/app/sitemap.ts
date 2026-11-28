@@ -17,12 +17,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/contact",
     "/privacy",
     "/terms",
-    "/projects",
+    "/app",
+    "/evidence",
+    "/method",
   ];
   return routes.map((route) => ({
     url: `${BASE}${route}`,
     lastModified: new Date("2026-11-19"),
     changeFrequency: route === "" ? "weekly" : "monthly",
-    priority: route === "" ? 1 : route === "/projects" ? 0.6 : 0.8,
+    priority: route === "" ? 1 : route === "/app" ? 0.9 : 0.8,
   }));
 }

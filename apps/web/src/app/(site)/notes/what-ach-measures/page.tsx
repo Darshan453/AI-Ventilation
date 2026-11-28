@@ -77,8 +77,8 @@ V = room volume (m³)`}</div>
       </p>
       <p>
         See how the twin reports it in the{" "}
-        <Link href="/projects/prj_ddbc7ce812">demo plant</Link>, or read the rule in{" "}
-        <Link href="/docs#rules" className="link">the docs</Link>.
+        <Link href="/app">plant twin</Link>, or read the rule in{" "}
+        <Link href="/docs#rules">the docs</Link>.
       </p>
     </NoteLayout>
   );

@@ -33,7 +33,7 @@ export default function DoorwayNote() {
       <p>
         Take a 2 m wide, 3 m high doorway, 8 K warmer on the hot side, with the hot side at 300 K:
       </p>
-      <div className="code-block">{`√(g·ΔT/T) = √(9.81 × 8 / 300) = √0.2616 = 0.511
+      <div className="l-code">{`√(g·ΔT/T) = √(9.81 × 8 / 300) = √0.2616 = 0.511
 H^1.5       = 3^1.5 = 5.20
 q = ⅓ × 0.61 × 2 × 5.20 × 0.511 ≈ 1.08 m³/s ≈ 3,900 m³/h`}</div>
       <p>
@@ -78,8 +78,8 @@ q = ⅓ × 0.61 × 2 × 5.20 × 0.511 ≈ 1.08 m³/s ≈ 3,900 m³/h`}</div>
         magnitude, not to certify a design.
       </p>
       <p>
-        <Link href="/projects/prj_ddbc7ce812">Walk the demo twin</Link>, open the DOORS panel
-        and watch the field change as doors swing; the door count and state are shown in the top bar.
+        <Link href="/app">Open the plant twin</Link> and watch, in Airflow &amp; heat, how air and heat move
+        through the doorways between rooms and out of the doors to outside.
       </p>
     </NoteLayout>
   );

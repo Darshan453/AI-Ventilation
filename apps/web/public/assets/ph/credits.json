@@ -1,0 +1,137 @@
+{
+  "source": "Poly Haven (polyhaven.com) — all assets CC0",
+  "assets": [
+    {
+      "id": "steel_frame_shelves_01",
+      "type": "model",
+      "url": "https://polyhaven.com/a/steel_frame_shelves_01",
+      "license": "CC0"
+    },
+    {
+      "id": "wooden_crate_01",
+      "type": "model",
+      "url": "https://polyhaven.com/a/wooden_crate_01",
+      "license": "CC0"
+    },
+    {
+      "id": "cardboard_box_01",
+      "type": "model",
+      "url": "https://polyhaven.com/a/cardboard_box_01",
+      "license": "CC0"
+    },
+    {
+      "id": "barrel_03",
+      "type": "model",
+      "url": "https://polyhaven.com/a/barrel_03",
+      "license": "CC0"
+    },
+    {
+      "id": "propane_tank",
+      "type": "model",
+      "url": "https://polyhaven.com/a/propane_tank",
+      "license": "CC0"
+    },
+    {
+      "id": "power_box_01",
+      "type": "model",
+      "url": "https://polyhaven.com/a/power_box_01",
+      "license": "CC0"
+    },
+    {
+      "id": "utility_box_01",
+      "type": "model",
+      "url": "https://polyhaven.com/a/utility_box_01",
+      "license": "CC0"
+    },
+    {
+      "id": "exterior_aircon_unit",
+      "type": "model",
+      "url": "https://polyhaven.com/a/exterior_aircon_unit",
+      "license": "CC0"
+    },
+    {
+      "id": "rollershutter_door",
+      "type": "model",
+      "url": "https://polyhaven.com/a/rollershutter_door",
+      "license": "CC0"
+    },
+    {
+      "id": "korean_fire_extinguisher_01",
+      "type": "model",
+      "url": "https://polyhaven.com/a/korean_fire_extinguisher_01",
+      "license": "CC0"
+    },
+    {
+      "id": "tool_cart",
+      "type": "model",
+      "url": "https://polyhaven.com/a/tool_cart",
+      "license": "CC0"
+    },
+    {
+      "id": "hanging_industrial_lamp",
+      "type": "model",
+      "url": "https://polyhaven.com/a/hanging_industrial_lamp",
+      "license": "CC0"
+    },
+    {
+      "id": "overhead_crane",
+      "type": "model",
+      "url": "https://polyhaven.com/a/overhead_crane",
+      "license": "CC0"
+    },
+    {
+      "id": "security_light",
+      "type": "model",
+      "url": "https://polyhaven.com/a/security_light",
+      "license": "CC0"
+    },
+    {
+      "id": "old_military_compressor",
+      "type": "model",
+      "url": "https://polyhaven.com/a/old_military_compressor",
+      "license": "CC0"
+    },
+    {
+      "id": "hangar_concrete_floor",
+      "type": "texture",
+      "url": "https://polyhaven.com/a/hangar_concrete_floor",
+      "license": "CC0"
+    },
+    {
+      "id": "box_profile_metal_sheet",
+      "type": "texture",
+      "url": "https://polyhaven.com/a/box_profile_metal_sheet",
+      "license": "CC0"
+    },
+    {
+      "id": "corrugated_iron",
+      "type": "texture",
+      "url": "https://polyhaven.com/a/corrugated_iron",
+      "license": "CC0"
+    },
+    {
+      "id": "asphalt_02",
+      "type": "texture",
+      "url": "https://polyhaven.com/a/asphalt_02",
+      "license": "CC0"
+    },
+    {
+      "id": "white_plaster_rough_01",
+      "type": "texture",
+      "url": "https://polyhaven.com/a/white_plaster_rough_01",
+      "license": "CC0"
+    },
+    {
+      "id": "grass_ground",
+      "type": "texture",
+      "url": "https://polyhaven.com/a/grass_ground",
+      "license": "CC0"
+    },
+    {
+      "id": "kloofendal_48d_partly_cloudy_puresky",
+      "type": "hdri",
+      "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "license": "CC0"
+    }
+  ]
+}

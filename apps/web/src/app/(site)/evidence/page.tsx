@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { CtaBand, PageHead } from "@/components/harness/PageParts";
 import { CalibrationChart, WeatherChart } from "@/components/thermal/EvidenceCharts";
+import { BenchmarkChartLazy as BenchmarkChart } from "@/components/site/BenchmarkChartLazy";
 import benchmark from "@/lib/thermal/reference/benchmark.json";
 import calibration from "@/lib/thermal/reference/calibration.json";
 import { WEATHER_DAYS, WEATHER_SEASON, WEATHER_SOURCE } from "@/lib/thermal/weather";
@@ -75,7 +76,7 @@ export default function EvidencePage() {
           <div className="l-prose">
             <h2>1 · Real outdoor weather (Coimbatore, hot season 2024)</h2>
             <p>
-              Every plan room in <Link href="/simulate">/simulate</Link> can be driven by real hourly weather instead of a textbook curve.
+              The whole-plant simulation in the <Link href="/app">plant twin</Link> is driven by real hourly weather instead of a textbook curve.
               Source: {WEATHER_SOURCE}. Between 1 March and 31 May 2024 the area reached ≥ 38 °C on <strong>{hot38} days</strong>; the season
               peak was <strong>{seasonMax.toFixed(1)} °C</strong>. We use two design days: the hottest (29 Apr) and a hot-and-humid one (2 May),
               which is worse for heat stress because sweat evaporates less.
@@ -122,11 +123,14 @@ export default function EvidencePage() {
           <div className="l-prose">
             <h2>3 · Model vs measured foundry data</h2>
             <p>
-              The pilot melt &amp; pour bay in <Link href="/thermal">/thermal</Link> is a representative foundry, so we can hold it against
+              Our pilot melt &amp; pour bay model is a representative foundry, so we can hold it against
               WBGT that researchers measured in the same sections of real foundries. We ran the model&apos;s baseline (existing fans on, no
               shields) on the real Coimbatore weather, {String(benchmark.startHour).padStart(2, "0")}:00–{String(benchmark.startHour + benchmark.hours).padStart(2, "0")}:00
               — the window most field studies measure in — and compared section by section. Band = published mean ± 2 SD.
             </p>
+          </div>
+          <div className="l-table-wrap" style={{ marginTop: 14, padding: 16 }}>
+            <BenchmarkChart height={240} />
           </div>
           <div className="l-table-wrap" style={{ marginTop: 14 }}>
             <table className="l-table">
@@ -211,7 +215,7 @@ export default function EvidencePage() {
         <CtaBand
           title="Run it on the plant drawing"
           body="Open the production hall traced from your drawing, driven by the real 2 May 2024 weather, and switch on the proposed extracts while it runs."
-          actions={[{ href: "/simulate", label: "Simulate the plant" }, { href: "/method", label: "Method & jury Q&A", variant: "ghost" }]}
+          actions={[{ href: "/app", label: "Open the plant twin" }, { href: "/method", label: "Method & jury Q&A", variant: "ghost" }]}
         />
       </div>
     </main>
