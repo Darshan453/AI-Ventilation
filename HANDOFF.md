@@ -1,4 +1,4 @@
-# VentTwin — project handoff (state as of 2026-11-25)
+# VentTwin — project handoff (state as of 2026-11-28)
 
 ## 1. What this is
 
@@ -507,6 +507,116 @@ Triggered by a user's small real-estate apartment plan (thick grey walls, furnit
   guess needs ≥ 4 agreeing doorways (3 gave 17.6 m vs ≈ 10.5 m); unlabelled "machines" < 1.5 m² render as
   low neutral fixtures and only industrial items get yellow floor markings; Gemini 429/quota errors show a
   one-line message instead of raw JSON (the key hit its per-minute quota once, then recovered).
+
+### 6.19 Interlock fix, verification pass, site redesign (2026-11-28)
+
+- **Interlock bug fixed** (`sensing/src/rules.js` `controlDecision`, `controller.js`, `sim.js`). Before: the
+  automatic hysteresis path could publish `fan_off` mid-shift, and a stop accepted before 06:00 could hold the fan
+  off into shift A. Now, during an occupied shift a mandatory extract is held ON (`PILOT.fan.mandatory_when_occupied`),
+  an "off" override is cancelled at shift start (`override_cancelled`), the simulated relay refuses stops like the
+  ESP32 (`relay_refused`), and the controller always adopts the relay's reported state. Hysteresis therefore saves
+  energy only outside occupied hours on this relay fan. 13 tests (4 new). Live check: 41 in-shift samples, fan ON in
+  all, 0 in-shift `fan_off`; stop at 06:30 → 409; stop at 04:30 → accepted then cancelled at 06:00.
+- **Sensing DB re-created.** A restart attempt opened `sensing/data/pg` while the old process still held it and the
+  store would no longer open (PGlite `Aborted()`). The damaged folder is kept as `sensing/data/pg.corrupt-2026-11-28`
+  (simulated readings only; RESET RUN regenerates them). Lesson: stop the old `node src/server.js` before starting another.
+- **`backend/requirements.txt`** now lists numpy, pillow, opencv-python-headless, pymupdf, httpx, imageio-ffmpeg
+  (all imported; a fresh install would have failed on plan upload).
+- **Verified in Chrome over CDP** (production build): all 22 routes load with no console errors or failed requests;
+  heat check (pick → see → fix → apply → report), twin tools (advisor/APPLY, vent report, sensing, doors, plan),
+  `/simulate` → live 3D, plan upload → 3D plant → simulate, `/thermal` demo tour; 390 px phone width without
+  sideways scroll. The Gemini key hit its quota during the upload test; the UI fell back to placeholder names.
+- **Site redesign** (home `components/harness/HomeV2.tsx`): Anime.js hero line reveal and scroll reveals
+  (`components/site/useReveal.ts`, `HeroHeading.tsx`); React Bits BlurText, CountUp, TiltedCard, SpotlightCard
+  (`components/ui/reactbits/`); Kokonut UI flow-field behind the final CTA (`components/ui/kokonut/`); a tabbed FAQ
+  after Watermelon UI "FAQ 2" (`components/site/HomeFaq.tsx`, no Radix); Apache ECharts via `components/charts/EChart.tsx`
+  — benchmark chart (home + `/evidence`, bands exactly as the evidence table judges them) and a per-shift
+  before/after chart in the SENSING panel (server now returns `history_chart`). Charts are code-split.
+- Small fixes: page titles for client routes, `app/icon.svg` favicon, `/thermal` mode button clipping and panel
+  sideways scroll, FAQ "will it work with my drawing" updated for the upload pipeline, README port 3000.
+- Backups of every edited file: `_backup/2026-11-28/`.
+- Open: `npm audit` reports PostCSS (high) via Next 15 — fix needs Next 16 (major); `hyperid` via Aedes in `sensing/`.
+
+### 6.20 One flow: plan → 3D twin → airflow → fixes → report (2026-11-28)
+
+`/app` is now the whole product, in one 3D scene (`components/plant/PlantTwin.tsx`):
+1. **Plan** — upload (OpenCV trace + Gemini labels, `UploadPlan.tsx`) or open the built-in sample
+   (`public/samples/ground-floor.json`: the team's ground floor, live OpenCV geometry with four merges; room
+   names, equipment types and six DG sets labelled by hand because the Gemini quota was exhausted — the app says so).
+2. **3D twin** — `PlantView` with full-height walls, roof (`roof`), exterior camera (`view.kind = "exterior"`).
+3. **Airflow & heat** — the **whole plant** on one 1 m grid (`lib/thermal/fromPlant.ts` `buildPlantSpec`): room
+   interiors air, a one-cell partition where rooms meet, doorways carved between rooms, outer doors as SPACE to
+   outdoors, equipment heat by category. Live solver in the worker (`useLiveSim`), drawn inside the plant view
+   (`FieldLayers` offset by `spec.plant.origin`). Rooms ranked by `roomHeat`, workstation WBGT + work/rest.
+4. **Fixes** — advisor per room: roof extracts over the hottest sources (sized Q = load/(ρcp·4 K), ≤ 3 per room),
+   make-up louvres where a room has no door to outside (start closed), radiant shields, VFD on existing fans.
+   Drawn in 3D (`RoofFan`, `Louvre`), applied live, before/after compare.
+5. **Report** — printable, and opens the live sensing testbed (`SensingPanel`) as the "prove it on site" step.
+
+Sample, headless (`npx tsx scripts/plant-check.ts 30`): 86×74×8 grid (51k cells), 39 sources, 30 doorways, 33 outdoor
+doors; baseline → fixes: utility block +6.0 → +3.2 K, hall A +3.6 → +2.0 K, floor ≥ 2 K hotter 73% → 35% (browser).
+Live speed: ~2 sim-min/s on the RTX 4050 on mains power; ~0.1 sim-min/s on the Intel iGPU or on battery
+(the realistic renderer and the solver then share a throttled power budget). The app shows a hint when slow.
+**For the demo: plug in, and set Chrome to the high-performance GPU** (Windows → Display → Graphics).
+
+Removed (redirected to `/app` in `next.config.ts`, code archived in `_backup/2026-11-28/archive/`):
+`/thermal`, `/simulate`, `/landing`, `/projects*`, the Studio picker/sketcher. Shared CSS moved to `src/styles/`.
+Sensing: `/api/state` now reads baseline + the last 6 controlled days (`PILOT.recent_days`); it was reading every row
+(5.3 s after two hours) and now takes ~0.2 s. Home page copy and step images describe the new flow.
+
+### 6.21 Airflow you can see, fans you can place, payback in rupees (2026-11-28)
+
+- **Airflow** (`components/plant/AirflowFX.tsx`, all from the live solver field): 3,200 smoke-trail tracers with
+  fading streaks (colour by speed or heat); RK2 streamlines traced from every opening and into every roof fan, with a
+  shader that makes dashes flow downstream at a rate set by the local speed; velocity arrows on a 3 m grid; a vertical
+  section slice with a position slider. Old dot particles are off.
+- **Design your own** (Fixes → second tab): click in the plant to drop a roof extract fan (2/4/6/8 m³/s), click a fan to
+  select, click again to move, resize or delete. The worker takes the new fan list live (`useLiveSim.updateSpec` →
+  `{type:"spec"}`, `solver.rebuild` keeps the field), so the air re-routes in seconds.
+- **Energy & payback** (`economics()` in PlantTwin): fan kWh/yr × tariff vs regained safe working time × value of a
+  productive worker-hour (default ₹300 — output, not wage; editable), payback on the indicative capex, and the rule
+  "counts only if no workstation got hotter" checked per workstation. Sample, advisor fixes: ₹7.2 L/yr regained,
+  ₹2.8 L/yr fan electricity, ~20 months payback, ✓. Two badly placed hand fans: ✗ (one workstation hotter) — the
+  rule catches it.
+- **Anime.js**: panel content staggers in per step/tab, toasts (placed / moved / applied / settled), start-screen cards,
+  home page magnetic CTAs and a step rail that draws itself (`components/site/HomeMotion.tsx`).
+
+### 6.22 Realistic 3D twin (2026-11-28)
+
+- CC0 assets from Poly Haven in `apps/web/public/assets/ph/` (57 MB; `credits.json`; re-fetch with
+  `node scripts/fetch-assets.mjs`): 15 glTF models (steel racking, crates, drums, utility boxes, compressor, tool
+  cart, roller-shutter door, security light, outdoor AC unit, fire extinguisher, hanging industrial lamp, gantry crane),
+  photo textures (hangar concrete, corrugated iron, asphalt, grass) and the `kloofendal_48d_partly_cloudy_puresky` HDRI.
+- `components/studio/realAssets.tsx`: glTF loader that normalises each model (base at 0, centred, measured) and draws it
+  instanced at target real-world sizes; metre-tiled PBR materials; HDRI image-based lighting + sky.
+- `components/studio/RealPlant.tsx`: site (asphalt apron, grass), corrugated façade with concrete plinth cut at outside
+  doors, corrugated roof with skylights, racking rows laid out in stores, drums in utility rooms, high-bay lamps on a
+  7 m grid, gantry cranes in halls ≥ 400 m², roller shutters + security lights at docks, AC units, extinguishers; traced
+  racks/panels/compressors/workbenches drawn with real models. `PlantView real` switches it on (app + plan preview).
+- Walk inside (first person, WASD/arrows, drag to look, Shift, Esc): rooms walkable, walls not, doorways connect.
+  In the simulation steps the heat sheet hides while walking and the smoke is coloured by temperature.
+- Cost: the photoreal 3D-twin view competes with the solver; the simulation catches up in Airflow & heat (lite render).
+
+### 6.23 Cinematic layer: build-up, GSAP tour, blueprint minimap, interior realism (2026-11-28)
+
+- `components/studio/cinema.tsx`: `CamTap` (camera → minimap), `factoryWallMaterial()` (world-space shader: grey-green
+  dado to 1.2 m, safety-yellow band, painted block courses), `Trusses` (portal trusses every 6 m + purlins),
+  `LampGlow` (HDR lamp lenses that bloom + 8 warm point lights that follow the camera to the nearest lamps, warm
+  interior haze), `RiseRig` + `PlanUnderlay` (the drawing lies on the ground, the building rises out of it with GSAP),
+  `planTour` + `TourCam` (shot list from the traced rooms: aerial orbit with roof off → eye-level glides through the
+  biggest rooms along a clear line ≥ 18 m that avoids every machine → rising reveal; GSAP timeline, dip to black).
+- `components/plant/CinemaUI.tsx`: `BlueprintMap` (the user's drawing tinted as a blueprint with live position,
+  heading cone and trail; shown while walking and in tour interiors), `Letterbox` (bars, title cards), `IntroCaption`.
+- PlantView: bloom (threshold 1.9, only HDR highlights) + vignette in the post chain; outdoor haze; warmer, lower sun;
+  `interior` (walk or tour interior) forces full-height walls + roof + lamps/trusses/cranes and dims sky light.
+- PlantTwin: **▶ Cinematic tour** button in the 3D twin step; GSAP hero headline on the start page; GSAP clip-path panel
+  wipe on step change; the tour stops if the user changes step.
+- Gotcha: React dev mode runs effects twice — use `gsap.fromTo`, never `gsap.from`, in effects (a killed `from` leaves
+  the object at its start value; that is how the roof once floated 18 m up).
+- Demo take: `node .shots/rec.mjs` (CDP screencast, cursor overlay, marks) → `node .shots/rec-encode.mjs` →
+  `demo/venttwin-demo-v2.mp4`; script with timestamps in `demo/DEMO-SCRIPT-v2.md`. Backups: `_backup/2026-11-28-cinema/`.
+- Sensing PGlite store failed to open again after a restart (`Aborted()`); moved to `sensing/data/pg.corrupt-2026-11-28b`,
+  a fresh store was created (simulated readings only).
 
 ## 7. Numbers used in the demo and what they actually are
 
