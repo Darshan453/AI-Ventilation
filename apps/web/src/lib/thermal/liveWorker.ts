@@ -12,6 +12,7 @@ type Msg =
   | { type: "opening"; id: string; open: boolean }
   | { type: "shields"; on: boolean }
   | { type: "hour"; hour: number }
+  | { type: "spec"; spec: ShedSpec; speeds: Record<string, number> }
   | { type: "pause" } | { type: "resume" };
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -92,6 +93,8 @@ ctx.onmessage = (ev: MessageEvent<Msg>) => {
     case "opening": if (m.open) closed.delete(m.id); else closed.add(m.id); rebuild(false); break;
     case "shields": shields = m.on; rebuild(false); break;
     case "hour": hour = m.hour; applyConditions(); break;
+    // geometry/fans changed while running (e.g. a fan placed by hand): rebuild, keep the current field
+    case "spec": spec = m.spec; speeds = { ...speeds, ...m.speeds }; rebuild(false); break;
     case "pause": running = false; break;
     case "resume": if (!running) { running = true; loop(); } break;
   }

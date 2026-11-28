@@ -1,6 +1,6 @@
 "use client";
 
-import "@/app/thermal/thermal.css";
+import "@/styles/thermal.css";
 import { outdoorTemp } from "@/lib/thermal/physics";
 import { WEATHER_DAYS } from "@/lib/thermal/weather";
 import { ShiftChart, type Series } from "./ShiftChart";

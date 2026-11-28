@@ -110,3 +110,38 @@ test("every node has the payload fields the firmware publishes", () => {
     }
   }
 });
+// --- control step: the interlock must win over hysteresis and overrides ----
+import { controlDecision, relayAccepts } from "../src/rules.js";
+
+const band = { onC: PILOT.fan.on_c, offC: PILOT.fan.off_c };
+
+test("hysteresis never switches a mandatory fan off during an occupied shift", () => {
+  const d = controlDecision({ prevOn: true, mean: 30.0, occupied: true, mandatory: true, override: null, ...band });
+  assert.equal(d.want, true);
+  assert.match(d.reason, /interlock/);
+  // Even if the fan was off when the shift began, the interlock turns it on.
+  const cold = controlDecision({ prevOn: false, mean: 28.0, occupied: true, mandatory: true, override: null, ...band });
+  assert.equal(cold.want, true);
+});
+
+test("a manual stop cannot hold the fan off inside an occupied shift", () => {
+  const d = controlDecision({ prevOn: false, mean: 30, occupied: true, mandatory: true, override: { on: false }, ...band });
+  assert.equal(d.want, true);
+});
+
+test("outside the shift, hysteresis and overrides act normally", () => {
+  const cool = controlDecision({ prevOn: true, mean: 31.5, occupied: false, mandatory: true, override: null, ...band });
+  assert.equal(cool.want, false);
+  const hot = controlDecision({ prevOn: false, mean: 34.0, occupied: false, mandatory: true, override: null, ...band });
+  assert.equal(hot.want, true);
+  const stop = controlDecision({ prevOn: true, mean: 35, occupied: false, mandatory: true, override: { on: false }, ...band });
+  assert.equal(stop.want, false);
+  const missing = controlDecision({ prevOn: true, mean: null, occupied: false, mandatory: true, override: null, ...band });
+  assert.equal(missing.want, true);
+});
+
+test("the relay refuses a stop during an occupied shift and accepts a boost", () => {
+  assert.equal(relayAccepts(false, { occupied: true, mandatory: true }), false);
+  assert.equal(relayAccepts(true, { occupied: true, mandatory: true }), true);
+  assert.equal(relayAccepts(false, { occupied: false, mandatory: true }), true);
+});

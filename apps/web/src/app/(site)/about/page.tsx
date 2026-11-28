@@ -30,8 +30,8 @@ export default function AboutPage() {
           lede="VentTwin is an early-stage prototype built around one narrow idea: if you can stand inside a faithful reconstruction of the plant, ventilation questions get cheaper to ask and harder to answer with a guess."
         />
         <div className="l-actions">
-          <Link href="/projects/prj_ddbc7ce812" className="l-btn l-btn-light">
-            Open the demo twin
+          <Link href="/app" className="l-btn l-btn-light">
+            Open the plant twin
           </Link>
           <Link href="/product#status" className="l-btn l-btn-ghost">
             What is real

@@ -22,8 +22,9 @@ const COLUMNS = [
   {
     title: "Open",
     links: [
-      { href: "/projects/prj_ddbc7ce812", label: "Demo twin" },
-      { href: "/projects", label: "Project index" },
+      { href: "/app", label: "Plant twin" },
+      { href: "/evidence", label: "Data & calibration" },
+      { href: "/method", label: "Method & jury Q&A" },
     ],
   },
   {

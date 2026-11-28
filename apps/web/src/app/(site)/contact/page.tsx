@@ -227,8 +227,8 @@ export default function ContactPage() {
                 conversation.
               </p>
               <div className="l-form-actions" style={{ marginTop: 20 }}>
-                <Link href="/projects/prj_ddbc7ce812" className="l-btn l-btn-light l-btn-s">
-                  Demo twin
+                <Link href="/app" className="l-btn l-btn-light l-btn-s">
+                  Plant twin
                 </Link>
                 <Link href="/docs" className="l-btn l-btn-ghost l-btn-s">
                   Docs
