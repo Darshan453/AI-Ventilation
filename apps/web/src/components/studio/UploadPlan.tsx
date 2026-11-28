@@ -1,16 +1,19 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE } from "@/lib/api";
-import { buildZoneSpec, MAX_CELLS } from "@/lib/thermal/fromScene";
-import type { ShedSpec } from "@/lib/thermal/types";
-import type { SceneGraph, TwinDoor, WorldObject, WorldZone } from "@/lib/types";
-import { weatherFor } from "./factories";
+import { MAX_PLANT_CELLS, plantCells } from "@/lib/thermal/fromPlant";
+import type { Extraction } from "@/lib/thermal/fromExtraction";
 import { PlantView } from "./PlantView";
+
+export interface BuildArgs {
+  ex: Extraction; fileName: string; widthM: number; ceiling: number; excluded: string[];
+  names: Record<string, string>; eq: Record<string, EqLabel>;
+}
 
 // Upload a floor plan → computer vision finds walls, rooms, doors and equipment (exact, repeatable)
 // → GenAI labels the numbered marks and groups rooms that machinery outlines split → the user checks it
-// over their own drawing → pick a room → live simulation.
+// over their own drawing → the whole plant is built as a 3D twin and simulated.
 
 type P2 = [number, number];
 interface Room { id: string; members: string[]; polygon: P2[]; bbox: [number, number, number, number]; area_px: number }
@@ -30,8 +33,6 @@ interface Result {
 
 const CATS = ["furnace", "oven", "boiler", "dryer", "reactor", "generator", "compressor", "machine", "chiller", "transformer",
   "centrifuge", "pump", "panel", "tank", "conveyor", "rack", "workbench", "fan", "vehicle", "furniture", "other"];
-const HEIGHT: Record<string, number> = { furnace: 2.5, oven: 2.4, boiler: 3, dryer: 2.4, reactor: 3, generator: 2.2, compressor: 1.8, machine: 1.8,
-  chiller: 2.2, transformer: 2.2, centrifuge: 1.8, pump: 1, panel: 2.2, tank: 2.5, conveyor: 1, rack: 4, workbench: 0.9, fan: 1.2, vehicle: 3, furniture: 1, other: 1.5 };
 const PAL = ["#ff9a3c", "#38d3e2", "#f5c04a", "#a3d65c", "#f078a0", "#78a0ff", "#ff6a2b", "#3ddc97"];
 
 const iou = (a: number[], b: number[]) => {
@@ -41,9 +42,10 @@ const iou = (a: number[], b: number[]) => {
 };
 const polyArea = (p: P2[]) => Math.abs(p.reduce((a, [x, y], i) => { const [x2, y2] = p[(i + 1) % p.length]; return a + x * y2 - x2 * y; }, 0)) / 2;
 
-export function UploadPlan({ onDone, onBack }: { onDone: (s: ShedSpec) => void; onBack: () => void }) {
+export function UploadPlan({ onBuild, onBack, initial }: { onBuild: (b: BuildArgs) => void; onBack: () => void; initial?: Extraction | null }) {
   const [file, setFile] = useState<File | null>(null);
   const [res, setRes] = useState<Result | null>(null);
+  const [isSample, setIsSample] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [aiState, setAiState] = useState<"idle" | "pending" | "done" | "failed">("idle");
   const [err, setErr] = useState<string | null>(null);
@@ -76,6 +78,19 @@ export function UploadPlan({ onDone, onBack }: { onDone: (s: ShedSpec) => void; 
 
   const roomName = (r: Result | null, id: string) => names[id] ?? r?.labels.rooms[id]?.name ?? id;
 
+  // a prepared sample: same result shape as a live extraction, labels done in advance
+  useEffect(() => {
+    if (!initial) return;
+    setRes(initial as unknown as Result); setIsSample(true); setMerges(initial.merges ?? []);
+    const w = initial.scale?.building_width_m;
+    if (w) { setWidthM(w); setWidthSrc("ai"); }
+    const c = Object.values(initial.labels.rooms).map((r) => r.ceiling_m).filter((x): x is number => !!x);
+    if (c.length) setCeiling(Math.round(c[0]));
+    // keep a File so wall/merge edits can be re-run through the vision service
+    fetch(initial.drawing).then((r) => r.blob()).then((b) => setFile(new File([b], initial.sample?.file ?? "sample.jpg", { type: b.type }))).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
+
   /** Re-run vision with the current walls/merges and carry names + equipment edits across. */
   const rerun = async (nextWalls: number[][], nextMerges: string[][]) => {
     if (!file || !res) return;
@@ -100,6 +115,7 @@ export function UploadPlan({ onDone, onBack }: { onDone: (s: ShedSpec) => void; 
   };
 
   const pick = async (f: File) => {
+    setIsSample(false);
     setFile(f); setErr(null); setRes(null); setNames({}); setEq({}); setSel([]); setExcluded([]); setWalls([]); setMerges([]); setWidthM(null); setWidthSrc("none");
     setBusy("Computer vision is tracing walls, rooms, doors and equipment…");
     const t0 = performance.now();
@@ -149,38 +165,14 @@ export function UploadPlan({ onDone, onBack }: { onDone: (s: ShedSpec) => void; 
   const rooms = useMemo(() => (geo ? [...geo.rooms].sort((a, b) => b.area_px - a.area_px) : []), [geo]);
   const eqOf = (id: string) => (res ? geo!.equipment.filter((e) => e.room === id) : []);
   const eqLab = (id: string): EqLabel => eq[id] ?? res!.labels.equipment[id] ?? { label: id, category: "machine", heat: "low", real: true };
-  const cellsOf = (r: Room) => (mpp ? Math.ceil(polyArea(r.polygon) * mpp * mpp * 1.15) * (ceiling + 1) : 0);
   const one = sel.length === 1 ? geo?.rooms.find((r) => r.id === sel[0]) ?? null : null;
+  const liveRooms = geo ? geo.rooms.filter((r) => !excluded.includes(r.id)) : [];
+  const cells = geo && mpp ? plantCells({ ceiling, rooms: liveRooms.map((r) => ({ poly: r.polygon.map(([x, y]) => [(x - bb![0]) * mpp, (y - bb![1]) * mpp] as P2) })) as never }) : 0;
+  const tooBig = cells > MAX_PLANT_CELLS;
 
-  const simulate = () => {
-    if (!res || !geo || !mpp || !one) return;
-    const [ox, oy] = bb!;
-    const P = (x: number, y: number): P2 => [Math.round((x - ox) * mpp * 100) / 100, Math.round((y - oy) * mpp * 100) / 100];
-    const live = geo.rooms.filter((r) => !excluded.includes(r.id));
-    const zones: WorldZone[] = live.map((r) => ({ id: r.id, name: roomName(res, r.id), kind: res.labels.rooms[r.id]?.kind ?? "production", ceiling, polygon: r.polygon.map(([x, y]) => P(x, y)) }));
-    const doors: TwinDoor[] = geo.doors.filter((d) => !excluded.includes(d.a)).map((d) => {
-      const w = Math.max(0.9, Math.min(6, d.width_px * mpp));
-      return { id: d.id, name: d.b ? `${roomName(res, d.a)} ↔ ${roomName(res, d.b)}` : `Opening · ${roomName(res, d.a)}`, mid: P(d.x, d.y), n: d.horiz ? [0, 1] : [1, 0],
-        width: w, height: w > 2.5 ? 4.5 : 2.4, kind: "door", wall_id: null, zone_a: d.a, zone_b: d.b && !excluded.includes(d.b) ? d.b : null };
-    });
-    const objects: WorldObject[] = [], fans: WorldObject[] = [];
-    for (const e of geo.equipment) {
-      const l = eqLab(e.id);
-      if (!l.real) continue;
-      const [x, y, w, h] = e.bbox;
-      const cat = l.heat === "none" ? "furniture" : l.category;
-      const hgt = HEIGHT[l.category] ?? 1.5;
-      const [cx, cz] = P(x + w / 2, y + h / 2);
-      const o: WorldObject = { id: e.id, label: l.label, category: cat, position: [cx, l.category === "fan" ? Math.max(2, ceiling - 2) : hgt / 2, cz], rotation_y: 0,
-        size: [Math.max(0.4, w * mpp), hgt, Math.max(0.4, h * mpp)], color: "#94a3b8", heat: l.heat === "high" ? "high" : "low", confidence: 0.8, source: "plan-vision" };
-      (l.category === "fan" ? fans : objects).push(o);
-    }
-    const scene = {
-      version: "plan-vision-1", units: "m", footprint: [[0, 0], [bb![2] * mpp, 0], [bb![2] * mpp, bb![3] * mpp], [0, bb![3] * mpp]], ceiling_height: ceiling,
-      zones, walls: [], doors, objects, existing_ventilation: fans, vent_candidates: [], spawn: { position: [0, 1.7, 0], yaw: 0 }, stats: {},
-      meta: { source: "plan-vision", file: file?.name, ai: res.ai.used },
-    } as unknown as SceneGraph;
-    try { onDone(buildZoneSpec(scene, one.id, { ceiling, weather: weatherFor() })); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  const build = () => {
+    if (!res || !geo || !widthM || !liveRooms.length || tooBig) return;
+    onBuild({ ex: res as unknown as Extraction, fileName: file?.name ?? "plan", widthM, ceiling, excluded, names, eq });
   };
 
   return (
@@ -221,7 +213,7 @@ export function UploadPlan({ onDone, onBack }: { onDone: (s: ShedSpec) => void; 
             </div>
             {view === "3d" ? (
               mpp ? (
-                <PlantView geo={geo!} mpp={mpp} ceiling={ceiling} roomName={(id) => roomName(res, id)} roomKind={(id) => res.labels.rooms[id]?.kind ?? "production"}
+                <PlantView real geo={geo!} mpp={mpp} ceiling={ceiling} roomName={(id) => roomName(res, id)} roomKind={(id) => res.labels.rooms[id]?.kind ?? "production"}
                   eq={eqLab} excluded={excluded} selected={sel}
                   onSelect={(id, add) => setSel(add ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : sel.length === 1 && sel[0] === id ? [] : [id])} />
               ) : <div className="pv pv-empty">Set the building width on the right to build the plant in 3D.</div>
@@ -260,6 +252,7 @@ export function UploadPlan({ onDone, onBack }: { onDone: (s: ShedSpec) => void; 
               {aiState === "pending" && <span className="wait"><i className="up-spin" />AI is naming rooms and equipment…</span>}
               {aiState === "done" && <span className="ok">AI · named {Object.keys(res.labels.rooms).length} rooms · merged {(res.ai.groups ?? []).length} split areas</span>}
               {aiState === "failed" && <span className="warn">AI unavailable{res.ai.reason ? ` — ${res.ai.reason}` : ""}. Names are placeholders; rename below.</span>}
+              {isSample && <span className="ok">Sample plan · geometry from OpenCV · names and equipment types prepared in advance (no live AI call)</span>}
             </div>
 
             <label className="up-field">Building width, left to right outer wall (m)
@@ -277,11 +270,10 @@ export function UploadPlan({ onDone, onBack }: { onDone: (s: ShedSpec) => void; 
               {rooms.map((r) => {
                 const on = sel.includes(r.id), ex = excluded.includes(r.id);
                 const area = mpp ? polyArea(r.polygon) * mpp * mpp : null;
-                const big = cellsOf(r) > MAX_CELLS;
                 return (
                   <div key={r.id} className={`up-room ${on ? "on" : ""} ${ex ? "ex" : ""}`} onClick={(e) => setSel(e.shiftKey || e.ctrlKey ? (on ? sel.filter((x) => x !== r.id) : [...sel, r.id]) : [r.id])}>
                     <input value={roomName(res, r.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => setNames({ ...names, [r.id]: e.target.value })} />
-                    <small>{area ? `${area.toFixed(0)} m²` : "set width"} · {eqOf(r.id).filter((e) => eqLab(e.id).real).length} items{eqOf(r.id).some((e) => eqLab(e.id).real && eqLab(e.id).heat === "high") ? " · hot" : ""}{big ? " · too big for a live run" : ""}{r.members.length > 1 ? ` · merged ${r.members.join("+")}` : ""}</small>
+                    <small>{area ? `${area.toFixed(0)} m²` : "set width"} · {eqOf(r.id).filter((e) => eqLab(e.id).real).length} items{eqOf(r.id).some((e) => eqLab(e.id).real && eqLab(e.id).heat === "high") ? " · hot" : ""}{r.members.length > 1 ? ` · merged ${r.members.join("+")}` : ""}</small>
                     <button onClick={(e) => { e.stopPropagation(); setExcluded(ex ? excluded.filter((x) => x !== r.id) : [...excluded, r.id]); }}>{ex ? "restore" : "not a room"}</button>
                   </div>
                 );
@@ -309,11 +301,12 @@ export function UploadPlan({ onDone, onBack }: { onDone: (s: ShedSpec) => void; 
             )}
 
             {err && <p className="sk-err">{err}</p>}
+            {tooBig && <p className="sk-err">The whole plant would be {cells.toLocaleString()} cells at 1 m (limit {MAX_PLANT_CELLS.toLocaleString()}). Check the building width, lower the ceiling, or mark large yards as “not a room”.</p>}
             <div className="st-actions">
-              <button className="st-primary" disabled={!one || !mpp || !!busy || excluded.includes(one?.id ?? "") || (one ? cellsOf(one) > MAX_CELLS : true)} onClick={simulate}>
-                {one ? `Simulate ${roomName(res, one.id)} →` : "Select one room to simulate"}
+              <button className="st-primary" disabled={!mpp || !!busy || !liveRooms.length || tooBig} onClick={build}>
+                {!mpp ? "Set the building width first" : tooBig ? "Plant too large for a live run" : `Build the 3D twin · ${liveRooms.length} rooms →`}
               </button>
-              <button className="st-ghost" onClick={() => { setRes(null); setFile(null); setAiState("idle"); }}>Different file</button>
+              <button className="st-ghost" onClick={() => { setRes(null); setFile(null); setAiState("idle"); setIsSample(false); }}>Different file</button>
             </div>
             {res.notes.length > 0 && <div className="up-notes"><b>Notes for the engineer</b>{res.notes.slice(0, 5).map((n) => <p key={n}>{n}</p>)}</div>}
             <p className="st-fine">Geometry: OpenCV, deterministic. Names, equipment types and merges: Gemini — check them. Room names in drawings without text labels are the AI&apos;s inference from what is inside.</p>

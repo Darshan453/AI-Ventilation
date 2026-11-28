@@ -10,6 +10,10 @@
   "dependencies": {
     "@react-three/fiber": "^9.1.0",
     "@sparkjsdev/spark": "^2.4.0",
+    "animejs": "^4.2.2",
+    "echarts": "^6.1.0",
+    "gsap": "^3.13.0",
+    "motion": "^12.23.12",
     "next": "^15.3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

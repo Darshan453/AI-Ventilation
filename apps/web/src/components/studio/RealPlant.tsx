@@ -5,7 +5,9 @@
 // outside door, corrugated roof with skylights, steel racking laid out in the stores, high-bay lamps, overhead
 // cranes in the large halls, roller shutters + security lights at the docks, outdoor AC units, and real models
 // for traced panels, compressors, racks and workbenches. All assets CC0 (Poly Haven).
-import { useMemo } from "react";
+import gsap from "gsap";
+import { useEffect, useMemo, useRef } from "react";
+import { LampGlow, Trusses } from "./cinema";
 import * as THREE from "three";
 import { AssetField, pbr, type Placement } from "./realAssets";
 
@@ -38,7 +40,7 @@ function Site({ cx, cz, span }: { cx: number; cz: number; span: number }) {
   const grass = useMemo(() => planeM(span * 6, span * 6), [span]);
   return (
     <group>
-      <mesh geometry={grass} rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.03, cz]} material={pbr("grass_ground", 3, { color: "#b9c29a" })} receiveShadow />
+      <mesh geometry={grass} rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.03, cz]} material={pbr("grass_ground", 3, { color: "#8fae6a" })} receiveShadow />
       <mesh geometry={apron} rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.012, cz]} material={pbr("asphalt_02", 5, { color: "#c9c9c9" })} receiveShadow />
     </group>
   );
@@ -47,7 +49,7 @@ function Site({ cx, cz, span }: { cx: number; cz: number; span: number }) {
 /** Outer façade: cladding panels on every outline edge, cut where outside doors are. */
 function Facade({ outline, doors, h }: { outline: P2[]; doors: { p: P2; w: number }[]; h: number }) {
   const panels = useMemo(() => {
-    const out: { cx: number; cz: number; len: number; ang: number; y0: number; hh: number; plinth: boolean }[] = [];
+    const out: { cx: number; cz: number; len: number; ang: number; y0: number; hh: number; plinth: boolean; geo?: THREE.PlaneGeometry }[] = [];
     const n = outline.length;
     // outward normal side: test which side of the first edge is outside
     for (let i = 0; i < n; i++) {
@@ -83,16 +85,15 @@ function Facade({ outline, doors, h }: { outline: P2[]; doors: { p: P2; w: numbe
         out.push({ cx: a[0] + ux * mid + nx * 0.2, cz: a[1] + uz * mid + nz * 0.2, len, ang, y0: dh, hh: h - dh, plinth: false });
       }
     }
+    for (const o of out) o.geo = planeM(o.len, o.hh);
     return out;
   }, [outline, doors, h]);
-  const clad = pbr("box_profile_metal_sheet", 2.2, { color: "#e4e8ea", metalness: 0.35, roughness: 0.9 });
+  const clad = pbr("corrugated_iron", 2.4, { color: "#f2f4f5", metalness: 0.45, roughness: 0.7 });
   const plinth = pbr("hangar_concrete_floor", 2.5, { color: "#b9b6ae" });
   return (
     <group>
       {panels.map((p, i) => (
-        <mesh key={i} position={[p.cx, p.y0 + p.hh / 2, p.cz]} rotation={[0, p.ang, 0]} material={p.plinth ? plinth : clad} castShadow receiveShadow>
-          <primitive object={planeM(p.len, p.hh)} attach="geometry" />
-        </mesh>
+        <mesh key={i} geometry={p.geo} position={[p.cx, p.y0 + p.hh / 2, p.cz]} rotation={[0, p.ang, 0]} material={p.plinth ? plinth : clad} castShadow receiveShadow />
       ))}
     </group>
   );
@@ -106,8 +107,11 @@ function RealRoof({ outline, h }: { outline: P2[]; h: number }) {
   const xs = outline.map((p) => p[0]), zs = outline.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   const n = Math.max(2, Math.round((z1 - z0) / 12));
+  // the roof drops onto the walls whenever it is put on
+  const g = useRef<THREE.Group>(null);
+  useEffect(() => { if (g.current) { const tw = gsap.fromTo(g.current.position, { y: 18 }, { y: 0, duration: 1.3, ease: "power3.out" }); return () => { tw.kill(); }; } }, []);
   return (
-    <group>
+    <group ref={g}>
       <mesh geometry={geom} rotation={[-Math.PI / 2, 0, 0]} position={[0, h, 0]} material={pbr("corrugated_iron", 2.5, { color: "#dfe3e6", metalness: 0.5, roughness: 0.75 })} castShadow receiveShadow />
       {Array.from({ length: n }, (_, i) => (
         <mesh key={i} position={[(x0 + x1) / 2, h + 0.37, z0 + ((i + 0.5) * (z1 - z0)) / n]}>
@@ -119,9 +123,9 @@ function RealRoof({ outline, h }: { outline: P2[]; h: number }) {
   );
 }
 
-export function RealPlant({ rooms, outline, extDoors, items, ceiling, wallsFull, roof, decor, cx, cz, span }: {
+export function RealPlant({ rooms, outline, extDoors, items, ceiling, wallsFull, roof, interior = false, decor, cx, cz, span }: {
   rooms: RealRoom[]; outline: P2[]; extDoors: { p: P2; w: number; along: number }[]; items: RealItem[];
-  ceiling: number; wallsFull: boolean; roof: boolean; decor: boolean; cx: number; cz: number; span: number;
+  ceiling: number; wallsFull: boolean; roof: boolean; interior?: boolean; decor: boolean; cx: number; cz: number; span: number;
 }) {
   const busy = useMemo(() => items.map((it) => ({ x0: it.px - it.mw / 2 - 0.8, x1: it.px + it.mw / 2 + 0.8, z0: it.pz - it.md / 2 - 0.8, z1: it.pz + it.md / 2 + 0.8 })), [items]);
   const free = (x: number, z: number) => !busy.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
@@ -236,8 +240,10 @@ export function RealPlant({ rooms, outline, extDoors, items, ceiling, wallsFull,
           <AssetField id="wooden_crate_01" items={layout.crates} />
           <AssetField id="barrel_03" items={layout.barrels} />
           <AssetField id="korean_fire_extinguisher_01" items={ext.ext2} shadows={false} />
-          {!roof && <AssetField id="hanging_industrial_lamp" items={layout.lamps} shadows={false} />}
-          {!roof && <AssetField id="overhead_crane" items={layout.cranes} />}
+          {(!roof || interior) && <AssetField id="hanging_industrial_lamp" items={layout.lamps} shadows={false} />}
+          {(!roof || interior) && <AssetField id="overhead_crane" items={layout.cranes} />}
+          {interior && <Trusses outline={outline} h={ceiling} />}
+          {interior && <LampGlow lamps={layout.lamps} y={ceiling - 1.43} />}
         </>
       )}
     </group>
