@@ -68,7 +68,7 @@ function SensorPod({ spec, idx, rowRef, hot }: {
 
 export interface SceneMarker { id: string; x: number; z: number; color: string; title: string; value: string; note: string; pulse?: boolean; scale?: number; lift?: number }
 
-function Marker({ m }: { m: SceneMarker }) {
+export function Marker({ m }: { m: SceneMarker }) {
   const k = m.scale ?? 1;
   const { c, t } = useMemo(() => {
     const c = document.createElement("canvas"); c.width = 384; c.height = 150;

@@ -26,6 +26,8 @@ export const PILOT = {
     on_c: 33.5,
     off_c: 32.0,
     override_ttl_min: 60,
+    // Engineering-approved: this extract is mandatory while the zone is occupied.
+    mandatory_when_occupied: true,
   },
 };
 

@@ -4,6 +4,15 @@ import { useEffect } from "react";
 import { create } from "zustand";
 
 /** Shape of GET /api/state from the sensing testbed (sensing/src/server.js). */
+export type ShiftSlice = {
+  day: number;
+  shift: string;
+  mean_c: number | null;
+  peak_c: number | null;
+  hot_share_pct: number;
+  kwh: number;
+};
+
 export interface SensingNode {
   id: string;
   label: string;
@@ -83,14 +92,9 @@ export interface SensingState {
   };
   nodes: SensingNode[];
   hotspots: { before: SensingHotspot[]; after: SensingHotspot[] };
-  history: Array<{
-    day: number;
-    shift: string;
-    mean_c: number | null;
-    peak_c: number | null;
-    hot_share_pct: number;
-    kwh: number;
-  }>;
+  history: ShiftSlice[];
+  /** Baseline shifts plus the most recent controlled shifts (for the chart). Older servers omit it. */
+  history_chart?: ShiftSlice[];
   events: SensingEvent[];
   ingest: {
     readings: number;
