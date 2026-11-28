@@ -12,6 +12,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { animate, stagger } from "animejs";
+import gsap from "gsap";
+import { BlueprintMap, IntroCaption, Letterbox } from "./CinemaUI";
 import { AirflowFX, type AirLayers } from "./AirflowFX";
 import { PlantView } from "@/components/studio/PlantView";
 import { UploadPlan, type BuildArgs } from "@/components/studio/UploadPlan";
@@ -59,8 +61,10 @@ export default function PlantTwin() {
   useEffect(() => {
     if (stage !== "start" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const a = animate(".pt-cards .st-card", { opacity: [0, 1], translateY: [30, 0], scale: [0.97, 1], duration: 700, ease: "out(4)", delay: stagger(110, { start: 120 }) });
+    const h = gsap.fromTo(".pt-hero-h .w > span", { yPercent: 115, rotate: 4, opacity: 0 }, { yPercent: 0, rotate: 0, opacity: 1, duration: 1.1, ease: "expo.out", stagger: 0.055 });
+    const e = gsap.fromTo(".st-pick-in .st-eyebrow, .st-pick-in .st-lede", { y: 18, opacity: 0, filter: "blur(6px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.9, ease: "power3.out", stagger: 0.12, delay: 0.15 });
     const b2 = animate(".pt-how li", { opacity: [0, 1], translateX: [-14, 0], duration: 500, ease: "out(3)", delay: stagger(70, { start: 420 }) });
-    return () => { a.revert(); b2.revert(); };
+    return () => { a.revert(); b2.revert(); h.revert(); e.revert(); };
   }, [stage]);
 
   if (stage === "twin" && build) return <Twin key={build.ex.drawing.length + build.widthM} b={build} onPlan={() => setStage("check")} onRestart={() => { setBuild(null); setInitial(null); setStage("start"); }} />;
@@ -77,7 +81,7 @@ export default function PlantTwin() {
         : (
           <main className="st-pick-in">
             <p className="st-eyebrow">2D plan → 3D twin → airflow → fixes · runs in your browser</p>
-            <h1>Turn a floor plan into a live 3D ventilation twin.</h1>
+            <h1 className="pt-hero-h">{"Turn a floor plan into a live 3D ventilation twin.".split(" ").map((w, i) => <span key={i} className="w"><span>{w}</span> </span>)}</h1>
             <p className="st-lede">Computer vision traces the walls, rooms, doors and machines in your drawing; AI names them; VentTwin builds the whole plant in 3D, simulates how heat and air move through it on a real hot day, and shows — in the same model — which fixes cool which workstations.</p>
             <div className="st-cards pt-cards">
               <button className="st-card" onClick={openSample}>
@@ -300,6 +304,28 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
   const settled = simS - settleFrom >= SETTLE_S;
   const firstReady = simS >= SETTLE_S;
   const [roof, setRoof] = useState(true);
+  const [walk, setWalk] = useState(false);
+  // cinematic layer: build-up intro (once per twin), GSAP tour with letterbox + blueprint minimap
+  const [introStep, setIntroStep] = useState(0);
+  const [tourKey, setTourKey] = useState(0);
+  useEffect(() => { const t = setTimeout(() => setIntroStep((x) => Math.max(x, 4)), 9000); return () => clearTimeout(t); }, []);
+  const [touring, setTouring] = useState(false);
+  const [tourShot, setTourShot] = useState<{ i: number; n: number; fade: "in" | "out"; title: string; sub: string; kind: string } | null>(null);
+  // walking in the simulation views: the 1.5 m heat sheet would sit at eye level, so hide it and colour the
+  // smoke by temperature instead; restore the previous layers when walking stops
+  const saved = useRef<{ slice: LayerState["slice"]; colorBy: AirLayers["colorBy"] } | null>(null);
+  useEffect(() => {
+    if (walk && mode !== "building") {
+      saved.current = { slice: layers.slice, colorBy: air.colorBy };
+      setLayers((l) => ({ ...l, slice: "off" }));
+      setAir((a) => ({ ...a, trails: true, colorBy: "heat" }));
+    } else if (!walk && saved.current) {
+      const sv = saved.current; saved.current = null;
+      setLayers((l) => ({ ...l, slice: sv.slice }));
+      setAir((a) => ({ ...a, colorBy: sv.colorBy }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walk]);
   const [labels, setLabels] = useState(true);
   const [view, setView] = useState<{ kind: "iso" | "top" | "exterior"; key: number }>({ kind: "exterior", key: 0 });
   const [goal, setGoal] = useState<{ pos: P3; target: P3; key: number } | null>(null);
@@ -317,7 +343,8 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
     const els = document.querySelectorAll(".pt-panel > *");
     if (!els.length || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const an = animate(els, { opacity: [0, 1], translateY: [16, 0], duration: 520, ease: "out(3)", delay: stagger(45) });
-    return () => { an.revert(); };
+    const wipe = gsap.fromTo(".pt-panel", { clipPath: "inset(0 0 100% 0 round 22px)" }, { clipPath: "inset(0 0 0% 0 round 22px)", duration: 0.75, ease: "expo.out", clearProps: "clipPath" });
+    return () => { an.revert(); wipe.kill(); };
   }, [mode, fixTab]);
   const [chosen, setChosen] = useState<Record<string, boolean>>(() => Object.fromEntries(recs.map((r) => [r.id, true])));
   const [applied, setApplied] = useState(false);
@@ -361,6 +388,7 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
   };
 
   const goMode = (md: Mode) => {
+    if (touring) { setTouring(false); setTourShot(null); setTourKey(0); }
     setMode(md);
     setFocus(null);
     setLabels(md === "building");
@@ -462,12 +490,17 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
   const nEq = geo.equipment.filter((e) => eqLab(e.id).real && !b.excluded.includes(e.room)).length;
 
   return (
-    <div className="st-root pt-root">
+    <div className={`st-root pt-root${touring ? " touring" : ""}${introStep < 4 ? " intro" : ""}`}>
       <div className={`st-stage with-panel pt-stage ${mode}`}>
         <PlantView geo={geo} mpp={mpp} ceiling={b.ceiling} roomName={roomName} roomKind={roomKind} eq={eqLab} excluded={b.excluded}
-          selected={focus ? [focus] : []} onSelect={(id) => setFocus(focus === id ? null : id)}
+          selected={focus && !walk ? [focus] : []} onSelect={walk ? undefined : (id) => setFocus(focus === id ? null : id)}
           walls={mode === "building" ? "full" : "cutaway"} roof={mode === "building" && roof} bare muted={mode !== "building"}
-          view={view} goal={goal} showLabels={labels} showPeople={mode === "building"} lite={mode !== "building"}>
+          view={view} goal={goal} showLabels={labels && !walk} showPeople={mode === "building"} lite={mode !== "building"} real walk={walk} onWalkExit={() => setWalk(false)}
+          drawing={b.ex.drawing} intro onIntro={(st) => { setIntroStep(st); if (st === 3) setTimeout(() => setIntroStep(4), 1900); }}
+          tour={tourKey} onTour={(e) => {
+            if ("end" in e) { setTouring(false); setTourShot(null); setRoof(true); return; }
+            setTourShot({ i: e.i, n: e.n, fade: e.fade, title: e.shot.title, sub: e.shot.sub, kind: e.shot.kind });
+          }}>
           {mode !== "building" && sim.live && (
             <group position={[ox, 0, oz]}>
               <FieldLayers spec={spec} live={sim.live} minute={0} layers={layers} hotspotExcess={2} solid={domain.solid} cellType={domain.cellType} />
@@ -513,6 +546,16 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
         </PlantView>
       </div>
 
+      <BlueprintMap src={b.ex.drawing} mpp={mpp} ox={geo.building_bbox_px[0]} oy={geo.building_bbox_px[1]}
+        show={walk || (touring && tourShot?.kind === "interior")} label={touring && tourShot ? tourShot.title : "You are here"} />
+      <Letterbox on={touring} shot={tourShot} />
+      {introStep < 5 && <IntroCaption step={introStep} lines={[
+        "Reading your drawing — walls, rooms, doors",
+        `Raising ${spec.plant.rooms.length} rooms from the plan`,
+        `Placing ${geo.equipment.filter((e) => eqLab(e.id).real && !b.excluded.includes(e.room)).length} machines & fittings`,
+        "Roof on — your 3D twin is ready",
+      ]} />}
+
       <header className="st-top">
         <button className="st-brand" onClick={onRestart}><i />VentTwin</button>
         <Steps at={stepAt} enabled={[true, true, true, firstReady, firstReady && !!m]} onPick={(i) => {
@@ -526,11 +569,13 @@ function TwinRun({ spec, b, mpp, plantName, roomName, roomKind, eqLab, onPlan, o
       </header>
 
       <div className="pt-views">
-        {mode === "building" && <button onClick={() => setView({ kind: "exterior", key: Date.now() })}>Outside</button>}
-        <button onClick={() => setView({ kind: "iso", key: Date.now() })}>3D</button>
-        <button onClick={() => setView({ kind: "top", key: Date.now() })}>Top</button>
+        {mode === "building" && <button onClick={() => { setWalk(false); setView({ kind: "exterior", key: Date.now() }); }}>Outside</button>}
+        <button onClick={() => { setWalk(false); setView({ kind: "iso", key: Date.now() }); }}>3D</button>
+        <button onClick={() => { setWalk(false); setView({ kind: "top", key: Date.now() }); }}>Top</button>
         {mode === "building" && <button className={roof ? "on" : ""} onClick={() => setRoof(!roof)}>Roof</button>}
         <button className={labels ? "on" : ""} onClick={() => setLabels(!labels)}>Labels</button>
+        {mode === "building" && <button className="pt-tour" onClick={() => { setWalk(false); setTouring(true); setTourShot(null); setTourKey(Date.now()); }}>▶ Cinematic tour</button>}
+        <button className={walk ? "on pt-walk" : "pt-walk"} onClick={() => { setWalk(!walk); if (!walk) { setRoof(false); toast(mode === "building" ? "Walking inside — WASD or arrows to move, drag to look, Shift to run, Esc to leave" : "Walking inside — the smoke is coloured by temperature: red is hot air, blue is cool"); } }}>{walk ? "Stop walking" : "Walk inside"}</button>
       </div>
 
       {mode !== "building" && (
