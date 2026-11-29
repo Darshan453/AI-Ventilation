@@ -58,7 +58,7 @@ Never say "measured" or "saves".
 > And there's one rule: the gain only counts if **no workstation got hotter**. Here, none did.
 
 ### 3:38 – 3:54 · Report
-> Everything lands in a one-page report: plus thirty safe working minutes an hour across the fourteen workstations, the hottest spot down by one point seven degrees, and the hot floor area cut from seventy-three percent to twenty-nine. All of these are model estimates, and the report says so.
+> Everything lands in a one-page report: plus thirty safe working minutes an hour across the fourteen workstations, the hottest spot down by one and a half degrees, and the hot floor area cut from seventy-three percent to twenty-nine. All of these are model estimates, and the report says so.
 
 ### 3:54 – 4:27 · Prove it on site: the sensor pilot
 > A model is only a hypothesis, so the last step is a pilot. This is the real data pipeline: sensor nodes over MQTT, ingestion into Postgres, a hotspot rule, and a fan controller. The readings here are **simulated**; the software is real.
@@ -80,7 +80,7 @@ Never say "measured" or "saves".
 | 1:57 | 13:00, outdoor 39.5 °C · 14 of 14 workstations need long breaks or stop · 4% safe · floor 73% ≥ 2 °C above outdoor |
 | 2:36 | 6 recommendations · utility block: 3 roof fans, 94 kW, 19.8 m³/s, ₹135k–₹240k indicative |
 | 3:25 | ₹7.20 L/yr regained · ₹3.05 L/yr fan electricity · 19.4 months payback · ✓ no workstation hotter |
-| 3:40 | +30 safe min/h · −1.7 °C hottest workstation · 73% → 29% hot floor |
+| 3:40 | +30 safe min/h · −1.5 °C hottest workstation · 73% → 29% hot floor |
 | 4:14 | D5 07:30 · STOP FAN → refused · `override_blocked` (simulated clock, real controller) |
 
 The live model re-settles on every run, so these figures can shift slightly between takes. Read them off this video, not an earlier one.
