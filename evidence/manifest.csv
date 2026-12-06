@@ -1,0 +1,33 @@
+branch,commit,author_date,evidence,subject,source
+feature/core-app-scaffold,b386b5d4a831,2026-11-14T03:24:41+05:30,reconstructed,feat: scaffold VentTwin web app and FastAPI backend,"Agent session logs, work session 14 Nov 00:29–03:24 (Qoder 057b572e / Claude Code), file-history backups"
+feature/core-app-scaffold,3f9f6da13b0a,2026-11-14T22:23:06+05:30,reconstructed,feat(viewer): keep the first-person camera on the walk track,"Agent session logs, work session 14 Nov 19:14–22:23 (Qoder 057b572e / Claude Code), file-history backups"
+feature/ventilation-layer,9df5d994dc3d,2026-11-15T03:04:28+05:30,verified,"feat(ventilation): airflow field, streamlines, sensors and vent panel","Agent session logs, work session 14 Nov 23:44–03:04 (Qoder 057b572e / Claude Code), file-history backups"
+feature/ventilation-layer,d1d3cb385b38,2026-11-15T19:17:08+05:30,verified,"feat(ventilation): doors, flow advisor, hotspots and CAD twin tools",venttwin-source.zip created (zip entries with per-file times) + agent logs
+round2-demo,c1fb8df55d7c,2026-11-15T19:17:08+05:30,merge,Merge branch 'feature/ventilation-layer',branch structure added during recovery
+feature/sensing-pilot,eadee255cc32,2026-11-15T22:33:36+05:30,reconstructed,"feat(sensing): pilot sensing service with MQTT, Postgres and rules","Agent session logs, work session 15 Nov 12:00–22:33 (Qoder 057b572e / Claude Code), file-history backups"
+round2-demo,1ff6af00ae49,2026-11-15T22:33:36+05:30,merge,Merge branch 'feature/sensing-pilot',branch structure added during recovery
+feature/marketing-site,d4451148242e,2026-11-19T22:45:31+05:30,reconstructed,"feat(site): marketing site with product, docs, notes and legal pages",venttwin-testbed.zip created (zip entries with per-file times) + agent logs
+feature/marketing-site,7414f4ddd5fd,2026-11-20T00:26:40+05:30,reconstructed,feat(site): landing page and new site layout,"Agent session logs, work session 19 Nov 21:01–00:26 (Qoder 057b572e / Claude Code), file-history backups"
+round2-demo,bdc2aec836db,2026-11-20T00:26:40+05:30,merge,Merge branch 'feature/marketing-site',branch structure added during recovery
+feature/demo-runbook,4100568fee9c,2026-11-21T18:55:06+05:30,reconstructed,docs(demo): add demo run book and polish the twin UI for recording,"Agent session logs, work session 21 Nov 16:55–18:55 (Qoder 057b572e / Claude Code), file-history backups"
+feature/demo-runbook,290edc3f2603,2026-11-21T20:09:43+05:30,verified,docs(demo): rewrite run book for the 5:27 narrated video,"Agent session logs, work session 21 Nov 20:09–20:09 (Qoder 057b572e / Claude Code), file-history backups"
+feature/demo-runbook,5f90f1291a7f,2026-11-25T11:02:35+05:30,verified,"docs: add HANDOFF.md with architecture, run steps and status","Agent session logs, work session 25 Nov 11:02–11:02 (Qoder 057b572e / Claude Code), file-history backups"
+round2-demo,75bdcf8a741d,2026-11-25T11:02:35+05:30,merge,Merge branch 'feature/demo-runbook',branch structure added during recovery
+feature/thermal-twin,226797c3d480,2026-11-25T15:25:33+05:30,verified,feat(thermal): heat and airflow solver with the /thermal app,"Agent session logs, work session 25 Nov 14:05–15:25 (Qoder 057b572e / Claude Code), file-history backups"
+feature/thermal-twin,6ce808cc7bfc,2026-11-25T17:04:52+05:30,reconstructed,"feat(thermal): calibration, benchmark and evidence page","Agent session logs, work session 25 Nov 16:30–17:04 (Qoder 057b572e / Claude Code), file-history backups"
+feature/thermal-twin,32af992a341b,2026-11-25T19:49:09+05:30,verified,docs: refresh HANDOFF and expand the evidence page,"Agent session logs, work session 25 Nov 19:49–19:49 (Qoder 057b572e / Claude Code), file-history backups"
+round2-demo,618cb61b3871,2026-11-25T19:49:09+05:30,merge,Merge branch 'feature/thermal-twin',branch structure added during recovery
+feature/studio-home,32e46955de8f,2026-11-25T21:06:33+05:30,verified,feat(studio): sketch-a-room studio and new home page,"Agent session logs, work session 25 Nov 20:54–21:06 (Qoder 057b572e / Claude Code), file-history backups"
+round2-demo,181299db31e1,2026-11-25T21:06:33+05:30,merge,Merge branch 'feature/studio-home',branch structure added during recovery
+feature/plan-upload,4e4ffd6caee5,2026-11-27T10:00:05+05:30,verified,feat(plan): extract rooms and walls from an uploaded floor plan,"Agent session logs, work session 27 Nov 09:20–10:00 (Qoder 057b572e / Claude Code), file-history backups"
+feature/plan-upload,ca499ffa8123,2026-11-27T11:12:08+05:30,reconstructed,feat(plan): 3D plant view with procedural industrial models,"Agent session logs, work session 27 Nov 11:10–11:12 (Qoder 057b572e / Claude Code), file-history backups"
+feature/plan-upload,207d1154a58a,2026-11-28T01:16:43+05:30,reconstructed,"feat(plan): walls from room partition, robust input, floor materials","Agent session logs, work session 27 Nov 21:55–01:16 (Qoder 057b572e / Claude Code), file-history backups"
+round2-demo,078383a98f3f,2026-11-28T01:16:43+05:30,merge,Merge branch 'feature/plan-upload',branch structure added during recovery
+feature/plant-twin-app,41a60629fbb8,2026-11-28T12:18:56+05:30,verified,"feat(app): plant twin, chart components and sensing safety interlock","Agent session logs, work session 28 Nov 10:23–12:18 (Qoder 057b572e / Claude Code), file-history backups"
+feature/plant-twin-app,ff212dc9d506,2026-11-28T16:20:17+05:30,verified,refactor(app): one product at /app with real 3D assets and airflow FX,"Agent session logs, work session 28 Nov 14:20–16:20 (Qoder 057b572e / Claude Code), file-history backups"
+round2-demo,8ab1259e5b61,2026-11-28T16:20:17+05:30,merge,Merge branch 'feature/plant-twin-app',branch structure added during recovery
+feature/cinematic-tour,93a102012106,2026-11-28T23:48:28+05:30,verified,feat(app): cinematic plant tour and demo script v2,"Agent session logs, work session 28 Nov 23:17–23:48 (Qoder 057b572e / Claude Code), file-history backups"
+round2-demo,e53caa51fd6a,2026-11-28T23:48:28+05:30,merge,Merge branch 'feature/cinematic-tour',branch structure added during recovery
+docs/demo-voiceover,cbe37f5464ea,2026-11-29T10:25:33+05:30,verified,docs(demo): full voiceover script for the v2 demo,"Agent session logs, work session 29 Nov 10:25–10:25 (Qoder 057b572e / Claude Code), file-history backups"
+docs/demo-voiceover,92d96ee91dd1,2026-11-29T16:55:33+05:30,verified,docs(demo): team voiceover and final demo script,"Final project folder (Qoder workspace 057b572e), file timestamps"
+round2-demo,3f4d35d6352c,2026-11-29T16:55:33+05:30,merge,Merge branch 'docs/demo-voiceover',branch structure added during recovery
