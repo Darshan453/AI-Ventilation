@@ -1,15 +1,10 @@
-# Node / Dependencies
 node_modules/
-client/node_modules/
-client/dist/
-.vite/
-client/.vite/
-
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS Files
-.DS_Store
-Thumbs.db
+.next/
+out/
+__pycache__/
+*.pyc
+backend/data/
+backend/storage/
+backend/.env
+.env.local
+*.log
