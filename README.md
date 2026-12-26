@@ -49,7 +49,7 @@ flowchart LR
 
 ## Upload a drawing
 
-The sample above is the simplest way to evaluate the application. To trace an additional drawing, start the Python API in a second terminal. Use Python 3.11 or later.
+The prepared sample is the simplest way to evaluate the application. A separate [example drawing](examples/floorplan.png) is included for testing extraction. To trace a drawing, start the Python API in a second terminal. Use Python 3.11 or later.
 
 ```sh
 cd backend
@@ -72,4 +72,4 @@ The web client defaults to port 8000 for API calls. Use a single-floor image or 
 - `npm test` runs the sensor rule tests. It does not validate the thermal model.
 - `npm run build` creates the production web build after web dependencies are installed.
 - [Model assumptions](REAL-VS-SIMULATED.md) explain which inputs are simulated and what a physical pilot would need to measure.
-- [Project archive](docs/archive/README.md) contains earlier development records and contributor credits.
+- [Development notes and credits](docs/HISTORY.md) explain how to interpret the project history.
