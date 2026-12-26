@@ -8,3 +8,9 @@ backend/storage/
 backend/.env
 .env.local
 *.log
+.venv/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+/sensing/data/pg/
